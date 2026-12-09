@@ -388,6 +388,9 @@ export default function MembersPage() {
                             id: m.latestSubscription.id,
                             packageName: m.latestSubscription.packageName,
                             balanceDue: m.latestSubscription.balanceDue,
+                            totalFee: m.latestSubscription.totalFee,
+                            startDate: m.latestSubscription.startDate,
+                            endDate: m.latestSubscription.endDate,
                           }
                         : null,
                     })

@@ -39,7 +39,9 @@ export interface MemberSummary {
   latestSubscription: {
     id: string;
     packageName: string;
+    startDate?: string;
     endDate: string;
+    totalFee?: number;
     balanceDue: number;
   } | null;
   userAccount: {

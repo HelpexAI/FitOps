@@ -14,10 +14,18 @@ const shiftSlotSchema = z.object({
   policy: z.enum(["LADIES_ONLY", "GENTS_ONLY", "MIXED"]),
 });
 
+const gymPackageSchema = z.object({
+  id: z.string().trim().min(1).max(80).optional(),
+  name: z.string().trim().min(2).max(120),
+  fee: z.coerce.number().int().min(0).max(1000000),
+  days: z.coerce.number().int().min(1).max(3650),
+});
+
 const weeklyTimingsSchema = z.object({
   timezone: z.string().trim().min(2).max(60).default("Asia/Karachi"),
   enforceGenderShifts: z.boolean().optional(),
   attendanceFullScreen: z.boolean().optional(),
+  packages: z.array(gymPackageSchema).min(1).max(50).optional(),
   mondayToSaturday: z
     .object({
       morning: shiftSlotSchema.optional(),
@@ -44,6 +52,7 @@ const updateBranchSchema = z.object({
   whatsappNumber: z.string().trim().min(6).max(30).optional(),
   defaultRegFee: z.coerce.number().int().min(0).optional(),
   enforceGenderShifts: z.boolean().optional(),
+  packages: z.array(gymPackageSchema).min(1).max(50).optional(),
   weeklyTimings: weeklyTimingsSchema.optional(),
   markOnboardingComplete: z.boolean().optional(),
 });
@@ -110,6 +119,48 @@ export async function PATCH(request: Request) {
         });
       }
 
+      let nextWeeklyTimings: Record<string, unknown> | undefined;
+      if (data.weeklyTimings !== undefined || data.packages !== undefined) {
+        const existingBranch = await tx.branch.findFirst({
+          where: { id: branchId, tenantId },
+          select: { weeklyTimings: true },
+        });
+        const baseTimings =
+          existingBranch?.weeklyTimings &&
+          typeof existingBranch.weeklyTimings === "object" &&
+          !Array.isArray(existingBranch.weeklyTimings)
+            ? (existingBranch.weeklyTimings as Record<string, unknown>)
+            : {};
+
+        const incomingTimings = (data.weeklyTimings ?? {}) as Record<
+          string,
+          unknown
+        >;
+        const rawPackages = data.packages ?? data.weeklyTimings?.packages;
+        const normalizedPackages = rawPackages
+          ? rawPackages.map((pkg, idx) => ({
+              id:
+                pkg.id?.trim() ||
+                `pkg-${pkg.name
+                  .toLowerCase()
+                  .replace(/[^a-z0-9]+/g, "-")
+                  .replace(/^-+|-+$/g, "")
+                  .slice(0, 32)}-${idx + 1}`,
+              name: pkg.name.trim(),
+              fee: pkg.fee,
+              days: pkg.days,
+            }))
+          : undefined;
+
+        nextWeeklyTimings = {
+          ...baseTimings,
+          ...incomingTimings,
+          ...(normalizedPackages !== undefined
+            ? { packages: normalizedPackages }
+            : {}),
+        };
+      }
+
       return tx.branch.update({
         where: { id: branchId },
         data: {
@@ -126,9 +177,9 @@ export async function PATCH(request: Request) {
           ...(data.enforceGenderShifts !== undefined
             ? { enforceGenderShifts: data.enforceGenderShifts }
             : {}),
-          ...(data.weeklyTimings !== undefined
+          ...(nextWeeklyTimings !== undefined
             ? {
-                weeklyTimings: data.weeklyTimings as Prisma.InputJsonValue,
+                weeklyTimings: nextWeeklyTimings as Prisma.InputJsonValue,
               }
             : {}),
         },

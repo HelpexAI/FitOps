@@ -1,3 +1,5 @@
+import type { GymPackage } from "@/lib/packages";
+
 export type ShiftGender = "MALE" | "FEMALE";
 
 export type ShiftPolicy = "LADIES_ONLY" | "GENTS_ONLY" | "MIXED";
@@ -13,6 +15,7 @@ export interface BranchWeeklyTimings {
   timezone?: string;
   enforceGenderShifts?: boolean;
   attendanceFullScreen?: boolean;
+  packages?: GymPackage[];
   mondayToSaturday?: {
     morning?: ShiftSlot;
     evening?: ShiftSlot;

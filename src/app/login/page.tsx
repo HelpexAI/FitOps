@@ -506,7 +506,7 @@ function LoginScreen() {
                       : "text-on-surface-variant hover:text-on-surface border border-transparent"
                   }`}
                 >
-                  Staff / Owner Login
+                  Gym
                 </button>
                 <button
                   type="button"
@@ -519,7 +519,7 @@ function LoginScreen() {
                       : "text-on-surface-variant hover:text-on-surface border border-transparent"
                   }`}
                 >
-                  Member Portal Login
+                  Member
                 </button>
               </div>
 

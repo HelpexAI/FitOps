@@ -12,16 +12,9 @@ import { Select } from "@/components/ui/Select";
 import { SkeletonBlock } from "@/components/ui/Skeleton";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { ApiError, apiFetch, formatPKR, formatShortDate } from "@/lib/client-api";
-import { useInvalidateFitOpsCache } from "@/lib/queries";
+import { resolveBranchPackages } from "@/lib/packages";
+import { useBranchSettingsQuery, useInvalidateFitOpsCache } from "@/lib/queries";
 import { useAuthSession } from "@/lib/useAuthSession";
-
-const PACKAGES = [
-  { name: "Monthly Strength + Cardio", fee: 4500, days: 30 },
-  { name: "Monthly Gym Only", fee: 3500, days: 30 },
-  { name: "Ladies Cardio + Gym", fee: 4500, days: 30 },
-  { name: "Quarterly Pro", fee: 12000, days: 90 },
-  { name: "Personal Training + Gym", fee: 15000, days: 30 },
-];
 
 const TRAINER_OPTIONS = [
   { value: "", label: "None / Self-Workout" },
@@ -29,18 +22,13 @@ const TRAINER_OPTIONS = [
   { value: "Coach Sara", label: "Coach Sara" },
 ];
 
-const PACKAGE_OPTIONS = PACKAGES.map((p, idx) => ({
-  value: String(idx),
-  label: `${p.name} — ${formatPKR(p.fee)}`,
-  hint: `${p.days} Days`,
-}));
-
 type PayMethod = "CASH" | "RAAST" | "EASYPAISA";
 
 function RegisterMemberInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { data: session } = useAuthSession({ requireStaff: true });
+  const branchQuery = useBranchSettingsQuery(Boolean(session));
   const cache = useInvalidateFitOpsCache();
 
   const [name, setName] = useState(() => searchParams.get("name") ?? "");
@@ -55,7 +43,7 @@ function RegisterMemberInner() {
   const [createPortalAccount, setCreatePortalAccount] = useState(true);
   const [email, setEmail] = useState("");
 
-  const [selectedPkgIndex, setSelectedPkgIndex] = useState(0);
+  const [selectedPkgId, setSelectedPkgId] = useState<string | null>(null);
   const [startDate, setStartDate] = useState("");
   const [includeRegFee, setIncludeRegFee] = useState(true);
   const [regFeeAmountInput, setRegFeeAmountInput] = useState<string | null>(null);
@@ -74,9 +62,29 @@ function RegisterMemberInner() {
     return () => clearTimeout(timer);
   }, []);
 
-  const defaultBranchRegFee = session?.branch?.defaultRegFee ?? 2000;
+  const packages = useMemo(
+    () =>
+      resolveBranchPackages(
+        branchQuery.data?.branch.weeklyTimings ?? session?.branch?.weeklyTimings
+      ),
+    [branchQuery.data?.branch.weeklyTimings, session?.branch?.weeklyTimings]
+  );
+
+  const packageOptions = useMemo(
+    () =>
+      packages.map((p) => ({
+        value: p.id,
+        label: `${p.name} — ${formatPKR(p.fee)}`,
+        hint: `${p.days} Days`,
+      })),
+    [packages]
+  );
+
+  const defaultBranchRegFee =
+    branchQuery.data?.branch.defaultRegFee ?? session?.branch?.defaultRegFee ?? 2000;
   const regFeeAmount = regFeeAmountInput ?? String(defaultBranchRegFee);
-  const activePkg = PACKAGES[selectedPkgIndex] ?? PACKAGES[0];
+  const activePkg =
+    packages.find((p) => p.id === selectedPkgId) ?? packages[0];
   const regFeeNum = includeRegFee ? Math.max(0, Number(regFeeAmount) || 0) : 0;
   const discountNum = Math.max(0, Number(discount) || 0);
   const grandTotal = Math.max(0, activePkg.fee + regFeeNum - discountNum);
@@ -327,9 +335,12 @@ function RegisterMemberInner() {
               <FormField label="Select Package *" htmlFor="m-pkg" className="sm:col-span-6">
                 <Select
                   id="m-pkg"
-                  value={String(selectedPkgIndex)}
-                  onValueChange={(v) => setSelectedPkgIndex(Number(v))}
-                  options={PACKAGE_OPTIONS}
+                  value={activePkg.id}
+                  onValueChange={(v) => {
+                    setSelectedPkgId(v);
+                    setPaidAmountInput(null);
+                  }}
+                  options={packageOptions}
                   searchable={false}
                   className="w-full"
                 />

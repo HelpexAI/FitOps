@@ -4,11 +4,17 @@ import React, { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Icon } from "@/components/ui/Icon";
 import { FormField, Input, Textarea } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { CardListSkeleton, SkeletonBlock } from "@/components/ui/Skeleton";
 import { StatusPill } from "@/components/ui/StatusPill";
-import { ApiError, apiFetch, formatShortDate } from "@/lib/client-api";
+import { ApiError, apiFetch, formatPKR, formatShortDate } from "@/lib/client-api";
+import {
+  type GymPackage,
+  makePackageId,
+  resolveBranchPackages,
+} from "@/lib/packages";
 import {
   type AnnouncementItem,
   queryKeys,
@@ -68,6 +74,11 @@ export default function SettingsPage() {
   const [isPinned, setIsPinned] = useState(true);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
+  const [newPkgName, setNewPkgName] = useState("");
+  const [newPkgFee, setNewPkgFee] = useState("4500");
+  const [newPkgDays, setNewPkgDays] = useState("30");
+  const [pkgError, setPkgError] = useState<string | null>(null);
+
   const gymName = draftGymName ?? loadedBranch?.tenant.name ?? "";
   const whatsappNumber = draftWhatsapp ?? loadedBranch?.whatsappNumber ?? "";
   const address = draftAddress ?? loadedBranch?.address ?? "";
@@ -106,6 +117,7 @@ export default function SettingsPage() {
     draftAttendanceFullScreen ??
     loadedBranch?.weeklyTimings?.attendanceFullScreen ??
     false;
+  const packages = resolveBranchPackages(loadedBranch?.weeklyTimings);
 
   const saveBranchMutation = useMutation({
     mutationFn: () =>
@@ -173,6 +185,81 @@ export default function SettingsPage() {
     },
   });
 
+  const savePackagesMutation = useMutation({
+    mutationFn: (nextPackages: GymPackage[]) =>
+      apiFetch("/api/settings/branch", {
+        method: "PATCH",
+        body: JSON.stringify({ packages: nextPackages }),
+      }),
+    onSuccess: async () => {
+      setPkgError(null);
+      setStatusMessage("Membership packages updated.");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.authMe }),
+        cache.invalidateBranchAndNotices(),
+      ]);
+    },
+    onError: (err) => {
+      setPkgError(
+        err instanceof ApiError
+          ? err.message
+          : "Unable to save membership packages."
+      );
+    },
+  });
+
+  function handleAddPackage() {
+    setStatusMessage(null);
+    const trimmedName = newPkgName.trim();
+    const fee = Number(newPkgFee);
+    const days = Number(newPkgDays);
+
+    if (trimmedName.length < 2) {
+      setPkgError("Package name must be at least 2 characters.");
+      return;
+    }
+    if (!Number.isFinite(fee) || fee < 0) {
+      setPkgError("Enter a valid non-negative package fee.");
+      return;
+    }
+    if (!Number.isFinite(days) || days < 1) {
+      setPkgError("Duration must be at least 1 day.");
+      return;
+    }
+    if (
+      packages.some(
+        (p) => p.name.toLowerCase() === trimmedName.toLowerCase()
+      )
+    ) {
+      setPkgError("A package with this name already exists.");
+      return;
+    }
+
+    const nextPackages: GymPackage[] = [
+      ...packages,
+      {
+        id: makePackageId(trimmedName, packages.length),
+        name: trimmedName,
+        fee: Math.round(fee),
+        days: Math.round(days),
+      },
+    ];
+    setNewPkgName("");
+    setNewPkgFee("4500");
+    setNewPkgDays("30");
+    savePackagesMutation.mutate(nextPackages);
+  }
+
+  function handleRemovePackage(pkgId: string) {
+    setStatusMessage(null);
+    if (packages.length <= 1) {
+      setPkgError("Keep at least one membership package.");
+      return;
+    }
+    const nextPackages = packages.filter((p) => p.id !== pkgId);
+    savePackagesMutation.mutate(nextPackages);
+  }
+
   const togglePinMutation = useMutation({
     mutationFn: (item: AnnouncementItem) =>
       apiFetch("/api/announcements", {
@@ -217,14 +304,15 @@ export default function SettingsPage() {
             <SkeletonBlock className="h-64 w-full rounded-lg" />
           </div>
         ) : (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setStatusMessage(null);
-              saveBranchMutation.mutate();
-            }}
-            className="flex flex-col gap-5"
-          >
+          <div className="flex flex-col gap-5">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setStatusMessage(null);
+                saveBranchMutation.mutate();
+              }}
+              className="flex flex-col gap-5"
+            >
             <Card padding="md" className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-outline-variant">
                 <h2 className="text-[15px] font-semibold text-on-surface">
@@ -403,7 +491,124 @@ export default function SettingsPage() {
                 </Button>
               </div>
             </Card>
-          </form>
+            </form>
+
+            <Card padding="md" className="flex flex-col gap-4">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-outline-variant">
+                <div>
+                  <h2 className="text-[15px] font-semibold text-on-surface">
+                    Membership Packages
+                  </h2>
+                  <p className="text-[12px] text-on-surface-variant">
+                    Plans selectable when registering new members or renewing memberships
+                  </p>
+                </div>
+                <span className="text-[12px] font-medium text-on-surface-variant tabular-nums">
+                  {packages.length} plans
+                </span>
+              </div>
+
+              {pkgError && (
+                <div className="rounded-md border border-error/40 bg-error-container px-3 py-2 text-[12px] text-on-error-container">
+                  {pkgError}
+                </div>
+              )}
+
+              <div className="divide-y divide-outline-variant rounded-md border border-outline-variant bg-background overflow-hidden">
+                {packages.map((pkg) => (
+                  <div
+                    key={pkg.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-[13px] font-semibold text-on-surface">
+                        {pkg.name}
+                      </p>
+                      <p className="text-[12px] text-on-surface-variant tabular-nums">
+                        {formatPKR(pkg.fee)} · {pkg.days} Days
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={packages.length <= 1 || savePackagesMutation.isPending}
+                      onClick={() => handleRemovePackage(pkg.id)}
+                    >
+                      <Icon name="close" className="h-3.5 w-3.5" />
+                      Remove
+                    </Button>
+                  </div>
+                ))}
+              </div>
+
+              <form
+                noValidate
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleAddPackage();
+                }}
+                className="rounded-md border border-outline-variant bg-surface-subtle p-3 flex flex-col gap-3"
+              >
+                <span className="text-[12px] font-semibold text-on-surface">
+                  Add New Package
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                  <FormField label="Package Name *" htmlFor="new-pkg-name" className="sm:col-span-6">
+                    <Input
+                      id="new-pkg-name"
+                      type="text"
+                      value={newPkgName}
+                      onChange={(e) => {
+                        setPkgError(null);
+                        setNewPkgName(e.target.value);
+                      }}
+                      placeholder="e.g., VIP Strength + Sauna"
+                    />
+                  </FormField>
+                  <FormField label="Fee *" htmlFor="new-pkg-fee" className="sm:col-span-3">
+                    <Input
+                      id="new-pkg-fee"
+                      type="number"
+                      min="0"
+                      step="100"
+                      prefixSlot="Rs."
+                      value={newPkgFee}
+                      onChange={(e) => {
+                        setPkgError(null);
+                        setNewPkgFee(e.target.value);
+                      }}
+                      className="tabular-nums"
+                    />
+                  </FormField>
+                  <FormField label="Days *" htmlFor="new-pkg-days" className="sm:col-span-3">
+                    <Input
+                      id="new-pkg-days"
+                      type="number"
+                      min="1"
+                      value={newPkgDays}
+                      onChange={(e) => {
+                        setPkgError(null);
+                        setNewPkgDays(e.target.value);
+                      }}
+                      className="tabular-nums"
+                    />
+                  </FormField>
+                </div>
+                <div className="flex justify-end">
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    size="md"
+                    loading={savePackagesMutation.isPending}
+                  >
+                    <Icon name="plus" className="h-4 w-4" />
+                    Add Package
+                  </Button>
+                </div>
+              </form>
+            </Card>
+          </div>
         )}
 
         <section className="flex flex-col gap-5">

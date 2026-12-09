@@ -457,6 +457,9 @@ function MemberDetailInner({
                 id: latestSub.id,
                 packageName: latestSub.packageName,
                 balanceDue: latestSub.balanceDue,
+                totalFee: latestSub.totalFee,
+                startDate: latestSub.startDate,
+                endDate: latestSub.endDate,
               }
             : null,
         }}

@@ -57,14 +57,14 @@ export async function POST(request: Request) {
 
     if (portalType === "staff" && user.role === UserRole.MEMBER) {
       return NextResponse.json(
-        { error: "Member accounts must sign in via Member Portal Login." },
+        { error: "Member accounts must sign in via Member." },
         { status: 403 }
       );
     }
 
     if (portalType === "member" && user.role !== UserRole.MEMBER) {
       return NextResponse.json(
-        { error: "Staff accounts must sign in via Staff / Owner Login." },
+        { error: "Staff accounts must sign in via Gym." },
         { status: 403 }
       );
     }
