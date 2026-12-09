@@ -1,0 +1,267 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   FitOps Pakistan Design System
+   Light Mode: Cobalt & Sun | Dark Mode: Midnight Ink
+   Flat 1px-bordered surfaces, zero shadows, zero gradients, Manrope only
+   ========================================================================== */
+
+:root,
+.light {
+  color-scheme: light;
+
+  /* Brand & Primary Actions */
+  --primary: #2447D6;
+  --on-primary: #FFFFFF;
+  --primary-hover: #1D3AB3;
+  --primary-container: #E8EEFC;
+  --on-primary-container: #0F1B33;
+
+  /* Canvas & Surfaces */
+  --background: #ECEFF5;
+  --on-background: #0F1B33;
+  --surface: #FFFFFF;
+  --on-surface: #0F1B33;
+  --surface-subtle: #F4F6FA;
+  --on-surface-variant: #55627D;
+  --outline: #55627D;
+  --outline-variant: #D9DFEB;
+
+  /* Sidebar */
+  --sidebar: #FFFFFF;
+  --on-sidebar: #0F1B33;
+  --sidebar-muted: #55627D;
+  --sidebar-surface: #ECEFF5;
+
+  /* Semantic Statuses */
+  --success: #1C7C5A;
+  --on-success: #FFFFFF;
+  --success-container: #ECF7F3;
+  --on-success-container: #1C7C5A;
+
+  --warning: #E9B90F;
+  --on-warning: #0F1B33;
+  --warning-container: #FDF8E6;
+  --on-warning-container: #856805;
+
+  --error: #C23B22;
+  --on-error: #FFFFFF;
+  --error-container: #FCECE9;
+  --on-error-container: #C23B22;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Brand & Accent */
+  --primary: #4FD1C5;
+  --on-primary: #0C0F14;
+  --primary-hover: #38B2AC;
+  --primary-container: #162A2C;
+  --on-primary-container: #E7ECF3;
+
+  /* Canvas & Surfaces */
+  --background: #0C0F14;
+  --on-background: #E7ECF3;
+  --surface: #151A22;
+  --on-surface: #E7ECF3;
+  --surface-subtle: #1B212B;
+  --on-surface-variant: #98A3B3;
+  --outline: #98A3B3;
+  --outline-variant: #262E3A;
+
+  /* Sidebar */
+  --sidebar: #10141B;
+  --on-sidebar: #E7ECF3;
+  --sidebar-muted: #98A3B3;
+  --sidebar-surface: #1A2029;
+
+  /* Semantic Statuses */
+  --success: #34D399;
+  --on-success: #0C0F14;
+  --success-container: #112922;
+  --on-success-container: #6EE7B7;
+
+  --warning: #F2A65A;
+  --on-warning: #0C0F14;
+  --warning-container: #2B2014;
+  --on-warning-container: #F2A65A;
+
+  --error: #F2A65A;
+  --on-error: #0C0F14;
+  --error-container: #2D1816;
+  --on-error-container: #F58A75;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) {
+    color-scheme: dark;
+
+    --primary: #4FD1C5;
+    --on-primary: #0C0F14;
+    --primary-hover: #38B2AC;
+    --primary-container: #162A2C;
+    --on-primary-container: #E7ECF3;
+
+    --background: #0C0F14;
+    --on-background: #E7ECF3;
+    --surface: #151A22;
+    --on-surface: #E7ECF3;
+    --surface-subtle: #1B212B;
+    --on-surface-variant: #98A3B3;
+    --outline: #98A3B3;
+    --outline-variant: #262E3A;
+
+    --sidebar: #10141B;
+    --on-sidebar: #E7ECF3;
+    --sidebar-muted: #98A3B3;
+    --sidebar-surface: #1A2029;
+
+    --success: #34D399;
+    --on-success: #0C0F14;
+    --success-container: #112922;
+    --on-success-container: #6EE7B7;
+
+    --warning: #F2A65A;
+    --on-warning: #0C0F14;
+    --warning-container: #2B2014;
+    --on-warning-container: #F2A65A;
+
+    --error: #F2A65A;
+    --on-error: #0C0F14;
+    --error-container: #2D1816;
+    --on-error-container: #F58A75;
+  }
+}
+
+@theme inline {
+  /* Color Mappings */
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-container: var(--primary-container);
+  --color-on-primary-container: var(--on-primary-container);
+
+  --color-background: var(--background);
+  --color-on-background: var(--on-background);
+  --color-surface: var(--surface);
+  --color-on-surface: var(--on-surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-on-surface-variant: var(--on-surface-variant);
+  --color-outline: var(--outline);
+  --color-outline-variant: var(--outline-variant);
+
+  --color-sidebar: var(--sidebar);
+  --color-on-sidebar: var(--on-sidebar);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-surface: var(--sidebar-surface);
+
+  --color-success: var(--success);
+  --color-on-success: var(--on-success);
+  --color-success-container: var(--success-container);
+  --color-on-success-container: var(--on-success-container);
+
+  --color-warning: var(--warning);
+  --color-on-warning: var(--on-warning);
+  --color-warning-container: var(--warning-container);
+  --color-on-warning-container: var(--on-warning-container);
+
+  --color-error: var(--error);
+  --color-on-error: var(--on-error);
+  --color-error-container: var(--error-container);
+  --color-on-error-container: var(--on-error-container);
+
+  /* Fonts (Manrope exclusively) */
+  --font-sans: var(--font-manrope), "Manrope", sans-serif;
+  --font-display: var(--font-manrope), "Manrope", sans-serif;
+  --font-headline: var(--font-manrope), "Manrope", sans-serif;
+  --font-title: var(--font-manrope), "Manrope", sans-serif;
+  --font-body: var(--font-manrope), "Manrope", sans-serif;
+  --font-label: var(--font-manrope), "Manrope", sans-serif;
+  --font-mono: var(--font-manrope), "Manrope", monospace;
+
+  /* Type Scale */
+  --text-display-md: 30px;
+  --text-display-md--line-height: 36px;
+  --text-display-md--letter-spacing: -0.01em;
+  --text-display-md--font-weight: 600;
+
+  --text-display-md-mobile: 28px;
+  --text-display-md-mobile--line-height: 34px;
+  --text-display-md-mobile--letter-spacing: -0.01em;
+  --text-display-md-mobile--font-weight: 600;
+
+  --text-headline-lg: 34px;
+  --text-headline-lg--line-height: 42px;
+  --text-headline-lg--letter-spacing: -0.01em;
+  --text-headline-lg--font-weight: 600;
+
+  --text-headline-md: 18px;
+  --text-headline-md--line-height: 26px;
+  --text-headline-md--letter-spacing: 0px;
+  --text-headline-md--font-weight: 600;
+
+  --text-title-sm: 15px;
+  --text-title-sm--line-height: 22px;
+  --text-title-sm--letter-spacing: 0px;
+  --text-title-sm--font-weight: 600;
+
+  --text-body-md: 14px;
+  --text-body-md--line-height: 20px;
+  --text-body-md--letter-spacing: 0px;
+  --text-body-md--font-weight: 400;
+
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 18px;
+  --text-body-sm--letter-spacing: 0px;
+  --text-body-sm--font-weight: 400;
+
+  --text-label-lg: 14px;
+  --text-label-lg--line-height: 20px;
+  --text-label-lg--letter-spacing: 0px;
+  --text-label-lg--font-weight: 600;
+
+  --text-label-md: 12px;
+  --text-label-md--line-height: 16px;
+  --text-label-md--letter-spacing: 0px;
+  --text-label-md--font-weight: 600;
+
+  --text-label-sm: 12px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--letter-spacing: 0px;
+  --text-label-sm--font-weight: 600;
+
+  --text-mono-sm: 12px;
+  --text-mono-sm--line-height: 16px;
+  --text-mono-sm--letter-spacing: 0px;
+  --text-mono-sm--font-weight: 500;
+
+  /* Spacing Gutters */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 20px;
+  --spacing-gutter-xl: 24px;
+  --spacing-card-padding: 20px;
+  --spacing-page-margin: 24px;
+
+  /* Disciplined Border Radii (4px tags, 6px controls, 8px cards) */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-full: 9999px;
+
+  /* Motion */
+  --ease-state-change: ease-out;
+  --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+}
+
+html,
+body {
+  background-color: var(--background);
+  color: var(--on-background);
+  font-family: var(--font-manrope), "Manrope", sans-serif;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}

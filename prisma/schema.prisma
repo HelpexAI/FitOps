@@ -1,0 +1,358 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  OWNER
+  MANAGER
+  RECEPTIONIST
+  TRAINER
+  MEMBER
+}
+
+enum Gender {
+  MALE
+  FEMALE
+}
+
+enum MemberStatus {
+  ACTIVE
+  EXPIRING_SOON
+  EXPIRED
+  SUSPENDED
+  INACTIVE
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PARTIAL_DUES
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  RAAST
+  BANK_TRANSFER
+  EASYPAISA
+  JAZZCASH
+}
+
+enum ExpenseCategory {
+  UTILITY_BILLS
+  FUEL_GENERATOR
+  EQUIPMENT
+  MAINTENANCE
+  FOOD_REFRESHMENTS
+  SALARIES
+  RENT
+  OTHER
+}
+
+enum PaidFromAccount {
+  CASH_DRAWER
+  BANK_RAAST
+}
+
+enum TransactionType {
+  SUBSCRIPTION
+  REGISTRATION
+  WALKIN
+  EXPENSE
+}
+
+enum AttendanceSource {
+  KIOSK
+  MEMBER_PORTAL
+  MANUAL
+}
+
+enum AttendanceStatus {
+  ALLOWED
+  DUES_WARNING
+  BLOCKED_SHIFT
+  BLOCKED_EXPIRED
+}
+
+enum AnnouncementAudience {
+  ALL
+  MEMBERS_ONLY
+  STAFF_ONLY
+  GENTS_SHIFT
+  LADIES_SHIFT
+}
+
+enum VerificationPurpose {
+  REGISTER_VERIFY
+  PASSWORD_RESET
+}
+
+model Tenant {
+  id                  String   @id @default(cuid())
+  name                String
+  slug                String   @unique
+  ownerName           String
+  email               String
+  phone               String
+  logoUrl             String?
+  planTier            String   @default("FREE")
+  onboardingCompleted Boolean  @default(true)
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  branches      Branch[]
+  users         User[]
+  members       Member[]
+  subscriptions Subscription[]
+  walkIns       WalkInEntry[]
+  expenses      Expense[]
+  transactions  Transaction[]
+  attendances   Attendance[]
+  announcements Announcement[]
+}
+
+model Branch {
+  id                  String   @id @default(cuid())
+  tenantId            String
+  name                String
+  code                String
+  city                String
+  address             String
+  phone               String
+  whatsappNumber      String
+  defaultRegFee       Int      @default(2000)
+  enforceGenderShifts Boolean  @default(true)
+  weeklyTimings       Json
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  users         User[]
+  members       Member[]
+  subscriptions Subscription[]
+  walkIns       WalkInEntry[]
+  expenses      Expense[]
+  transactions  Transaction[]
+  attendances   Attendance[]
+  announcements Announcement[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  branchId           String?
+  name               String
+  email              String    @unique
+  phone              String?
+  passwordHash       String
+  role               UserRole
+  shiftAccess        String?
+  permissions        Json
+  mustChangePassword Boolean   @default(false)
+  emailVerified      Boolean   @default(true)
+  isActive           Boolean   @default(true)
+  memberId           String?   @unique
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch        Branch?        @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  member        Member?        @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  expenses      Expense[]      @relation("ExpenseLoggedBy")
+  transactions  Transaction[]  @relation("TransactionCreatedBy")
+  walkInsLogged WalkInEntry[]  @relation("WalkInLoggedBy")
+  announcements Announcement[] @relation("AnnouncementCreatedBy")
+
+  @@index([tenantId, branchId])
+  @@index([tenantId, role])
+}
+
+model VerificationToken {
+  id         String              @id @default(cuid())
+  email      String
+  userId     String?
+  purpose    VerificationPurpose
+  codeHash   String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime            @default(now())
+
+  @@index([email, purpose])
+  @@index([expiresAt])
+}
+
+model Member {
+  id              String       @id @default(cuid())
+  tenantId        String
+  branchId        String
+  memberCode      String
+  name            String
+  phone           String
+  email           String?
+  emergencyPhone  String?
+  gender          Gender
+  joiningDate     DateTime
+  assignedTrainer String?
+  regFeePaid      Boolean      @default(false)
+  regFeeAmount    Int          @default(0)
+  status          MemberStatus @default(ACTIVE)
+  notes           String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch        Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  userAccount   User?
+  subscriptions Subscription[]
+  attendances   Attendance[]
+
+  @@unique([tenantId, memberCode])
+  @@index([tenantId, branchId])
+  @@index([tenantId, branchId, phone])
+  @@index([tenantId, branchId, status])
+}
+
+model Subscription {
+  id              String             @id @default(cuid())
+  tenantId        String
+  branchId        String
+  memberId        String
+  packageName     String
+  startDate       DateTime
+  endDate         DateTime
+  totalFee        Int
+  discount        Int                @default(0)
+  paidAmount      Int                @default(0)
+  balanceDue      Int                @default(0)
+  promisedDueDate DateTime?
+  status          SubscriptionStatus @default(ACTIVE)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, branchId])
+  @@index([memberId, endDate])
+  @@index([tenantId, branchId, status])
+}
+
+model WalkInEntry {
+  id                String        @id @default(cuid())
+  tenantId          String
+  branchId          String
+  passCode          String
+  visitorName       String
+  phone             String?
+  gender            Gender
+  passType          String        @default("Standard")
+  feeAmount         Int
+  paymentMethod     PaymentMethod @default(CASH)
+  visitedAt         DateTime      @default(now())
+  loggedById        String?
+  convertedMemberId String?
+  createdAt         DateTime      @default(now())
+
+  tenant   Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch   Branch  @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  loggedBy User?   @relation("WalkInLoggedBy", fields: [loggedById], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, branchId, passCode])
+  @@index([tenantId, branchId, visitedAt])
+}
+
+model Expense {
+  id          String          @id @default(cuid())
+  tenantId    String
+  branchId    String
+  category    ExpenseCategory
+  description String
+  vendorName  String?
+  amount      Int
+  paidFrom    PaidFromAccount @default(CASH_DRAWER)
+  receiptUrl  String?
+  loggedById  String
+  expenseDate DateTime        @default(now())
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  loggedBy User   @relation("ExpenseLoggedBy", fields: [loggedById], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, branchId, expenseDate])
+  @@index([tenantId, branchId, category])
+}
+
+model Transaction {
+  id            String          @id @default(cuid())
+  tenantId      String
+  branchId      String
+  txnCode       String
+  type          TransactionType
+  amount        Int
+  paymentMethod PaymentMethod
+  referenceId   String
+  description   String?
+  createdById   String
+  createdAt     DateTime        @default(now())
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch    Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  createdBy User   @relation("TransactionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, txnCode])
+  @@index([tenantId, branchId, createdAt])
+  @@index([tenantId, branchId, type])
+  @@index([referenceId])
+}
+
+model Attendance {
+  id          String           @id @default(cuid())
+  tenantId    String
+  branchId    String
+  memberId    String
+  source      AttendanceSource
+  status      AttendanceStatus
+  note        String?
+  checkedInAt DateTime         @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, branchId, checkedInAt])
+  @@index([memberId, checkedInAt])
+}
+
+model Announcement {
+  id             String               @id @default(cuid())
+  tenantId       String
+  branchId       String
+  title          String
+  body           String
+  targetAudience AnnouncementAudience @default(ALL)
+  isPinned       Boolean              @default(false)
+  expiresAt      DateTime?
+  createdById    String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch    Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  createdBy User?  @relation("AnnouncementCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, branchId, isPinned, expiresAt])
+}
