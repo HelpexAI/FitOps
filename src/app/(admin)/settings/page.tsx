@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { FormField, Input, Textarea } from "@/components/ui/Input";
@@ -11,6 +11,7 @@ import { StatusPill } from "@/components/ui/StatusPill";
 import { ApiError, apiFetch, formatShortDate } from "@/lib/client-api";
 import {
   type AnnouncementItem,
+  queryKeys,
   useAnnouncementsQuery,
   useBranchSettingsQuery,
   useInvalidateFitOpsCache,
@@ -33,6 +34,7 @@ const AUDIENCE_OPTIONS = [
 ];
 
 export default function SettingsPage() {
+  const queryClient = useQueryClient();
   const { data: session } = useAuthSession({ requireStaff: true });
   const cache = useInvalidateFitOpsCache();
 
@@ -55,6 +57,9 @@ export default function SettingsPage() {
   const [draftEveningPolicy, setDraftEveningPolicy] =
     useState<ShiftPolicy | null>(null);
   const [draftSundayClosed, setDraftSundayClosed] = useState<boolean | null>(null);
+  const [draftAttendanceFullScreen, setDraftAttendanceFullScreen] = useState<
+    boolean | null
+  >(null);
 
   const [noticeTitle, setNoticeTitle] = useState("");
   const [noticeBody, setNoticeBody] = useState("");
@@ -97,6 +102,10 @@ export default function SettingsPage() {
   const sundayClosed =
     draftSundayClosed ??
     loadedBranch?.weeklyTimings?.sunday?.status === "CLOSED";
+  const attendanceFullScreen =
+    draftAttendanceFullScreen ??
+    loadedBranch?.weeklyTimings?.attendanceFullScreen ??
+    false;
 
   const saveBranchMutation = useMutation({
     mutationFn: () =>
@@ -112,6 +121,7 @@ export default function SettingsPage() {
           weeklyTimings: {
             timezone: "Asia/Karachi",
             enforceGenderShifts,
+            attendanceFullScreen,
             mondayToSaturday: {
               morning: {
                 label: "Morning Slot",
@@ -135,9 +145,12 @@ export default function SettingsPage() {
           },
         }),
       }),
-    onSuccess: () => {
+    onSuccess: async () => {
       setStatusMessage("Branch schedule and receipt profile saved.");
-      cache.invalidateBranchAndNotices();
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.authMe }),
+        cache.invalidateBranchAndNotices(),
+      ]);
     },
   });
 
@@ -312,6 +325,23 @@ export default function SettingsPage() {
                     type="checkbox"
                     checked={sundayClosed}
                     onChange={(e) => setDraftSundayClosed(e.target.checked)}
+                    className="w-4 h-4 rounded border-outline-variant text-primary"
+                  />
+                </label>
+
+                <label className="bg-background border border-outline-variant rounded-md p-3 flex items-center justify-between gap-3 cursor-pointer">
+                  <div>
+                    <span className="text-[12px] font-semibold text-on-surface block">
+                      Full-Screen Attendance Mode
+                    </span>
+                    <span className="text-[12px] text-on-surface-variant">
+                      Show the Attendance check-in screen full screen without the sidebar
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={attendanceFullScreen}
+                    onChange={(e) => setDraftAttendanceFullScreen(e.target.checked)}
                     className="w-4 h-4 rounded border-outline-variant text-primary"
                   />
                 </label>

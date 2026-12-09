@@ -13,7 +13,7 @@ import { useMembersQuery } from "@/lib/queries";
 const QUICK_ROUTES = [
   { href: "/dashboard", label: "Dashboard", section: "Operations" },
   { href: "/members/new", label: "Register New Member", section: "Operations" },
-  { href: "/kiosk", label: "Reception Check-In Kiosk", section: "Operations" },
+  { href: "/attendance", label: "Attendance Check-In", section: "Administration" },
   { href: "/walk-ins", label: "Walk-In Day Passes", section: "Operations" },
   { href: "/expenses", label: "Expenses Ledger", section: "Finance" },
   { href: "/reports", label: "Monthly Closing P&L", section: "Finance" },

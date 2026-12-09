@@ -54,6 +54,21 @@ export async function POST(request: Request) {
       );
     }
 
+    const platform = await prisma.platformSetting.findUnique({
+      where: { id: "default" },
+      select: { allowNewRegistrations: true, defaultRegFee: true },
+    });
+
+    if (platform && !platform.allowNewRegistrations) {
+      return NextResponse.json(
+        {
+          error:
+            "New gym registrations are currently paused by the platform administrator.",
+        },
+        { status: 403 }
+      );
+    }
+
     const emailRequired = isEmailConfigured();
     const slug = `${buildSlugBase(resolvedGymName)}-${randomInt(1000, 9999)}`;
 
@@ -74,13 +89,13 @@ export async function POST(request: Request) {
       const branch = await tx.branch.create({
         data: {
           tenantId: tenant.id,
-          name: "Main Branch",
+          name: "Main",
           code: "HQ-01",
           city: "Islamabad",
           address: "Update branch address during setup",
           phone,
           whatsappNumber: phone,
-          defaultRegFee: 2000,
+          defaultRegFee: platform?.defaultRegFee ?? 2000,
           enforceGenderShifts: true,
           weeklyTimings: {
             timezone: "Asia/Karachi",

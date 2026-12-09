@@ -68,7 +68,7 @@ export default function OnboardingPage() {
 
   const loaded = branchQuery.data?.branch;
   const gymName = draft.gymName ?? loaded?.tenant.name ?? "";
-  const branchName = draft.branchName ?? loaded?.name ?? "";
+  const branchName = draft.branchName ?? (loaded?.name || "Main");
   const city = draft.city ?? loaded?.city ?? "Islamabad";
   const address =
     draft.address ??
@@ -105,8 +105,8 @@ export default function OnboardingPage() {
       apiFetch("/api/settings/branch", {
         method: "PATCH",
         body: JSON.stringify({
-          gymName,
-          name: branchName,
+          gymName: gymName.trim(),
+          name: branchName.trim() || "Main",
           city,
           address,
           phone,
@@ -172,7 +172,7 @@ export default function OnboardingPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-background text-on-background">
-      {/* Minimal Header with 3-Step Stepper */}
+      {/* Minimal Header */}
       <header className="h-14 bg-surface border-b border-outline-variant px-5">
         <div className="max-w-5xl h-full mx-auto flex items-center justify-between gap-4">
           <Link href="/dashboard" className="flex items-center gap-2.5 shrink-0">
@@ -193,35 +193,6 @@ export default function OnboardingPage() {
               FitOps
             </span>
           </Link>
-
-          <nav aria-label="Onboarding steps" className="hidden md:flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <span className="w-5 h-5 rounded-full bg-primary text-on-primary flex items-center justify-center text-[11px] font-semibold tabular-nums">
-                1
-              </span>
-              <span className="text-[12px] font-semibold text-on-surface">
-                Gym Profile
-              </span>
-            </div>
-            <span className="w-5 h-px bg-outline-variant" aria-hidden="true" />
-            <div className="flex items-center gap-2">
-              <span className="w-5 h-5 rounded-full bg-primary-container text-primary border border-primary/25 flex items-center justify-center text-[11px] font-semibold tabular-nums">
-                2
-              </span>
-              <span className="text-[12px] font-medium text-on-surface">
-                Timings &amp; Shifts
-              </span>
-            </div>
-            <span className="w-5 h-px bg-outline-variant" aria-hidden="true" />
-            <div className="flex items-center gap-2">
-              <span className="w-5 h-5 rounded-full bg-primary-container text-primary border border-primary/25 flex items-center justify-center text-[11px] font-semibold tabular-nums">
-                3
-              </span>
-              <span className="text-[12px] font-medium text-on-surface">
-                Default Fees
-              </span>
-            </div>
-          </nav>
 
           <ThemeToggle compact />
         </div>
@@ -259,7 +230,6 @@ export default function OnboardingPage() {
                   e.preventDefault();
                   const errs: Record<string, string> = {};
                   if (gymName.trim().length < 2) errs.gymName = "Gym name is required.";
-                  if (branchName.trim().length < 2) errs.branchName = "Branch name is required.";
                   if (whatsappNumber.trim().length < 6) errs.whatsappNumber = "Enter a valid WhatsApp number.";
                   if (phone.trim().length < 6) errs.phone = "Enter a valid branch phone number.";
                   if (address.trim().length < 3) errs.address = "Branch address is required.";
@@ -296,14 +266,13 @@ export default function OnboardingPage() {
                         }}
                       />
                     </FormField>
-                    <FormField label="Branch Name" htmlFor="onb-branch" error={fieldErrors.branchName}>
+                    <FormField label="Branch Name (Optional)" htmlFor="onb-branch">
                       <Input
                         id="onb-branch"
                         type="text"
-                        invalid={Boolean(fieldErrors.branchName)}
+                        placeholder="Main"
                         value={branchName}
                         onChange={(e) => {
-                          setFieldErrors((p) => ({ ...p, branchName: "" }));
                           setDraft((d) => ({ ...d, branchName: e.target.value }));
                         }}
                       />

@@ -121,7 +121,7 @@ export default function DashboardPage() {
           {row.source === "MEMBER_PORTAL"
             ? "Member App"
             : row.source === "KIOSK"
-              ? "Kiosk"
+              ? "Desk"
               : "Manual"}
         </span>
       ),
@@ -275,10 +275,10 @@ export default function DashboardPage() {
               Recent Check-Ins
             </h2>
             <Link
-              href="/kiosk"
+              href="/attendance"
               className="text-[12px] font-semibold text-primary hover:underline inline-flex items-center gap-1"
             >
-              <span>Open Kiosk</span>
+              <span>Open Attendance</span>
               <Icon name="arrowRight" className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -303,7 +303,7 @@ export default function DashboardPage() {
                     {row.source === "MEMBER_PORTAL"
                       ? "Member App"
                       : row.source === "KIOSK"
-                        ? "Kiosk"
+                        ? "Desk"
                         : "Manual"}{" "}
                     · {formatTimeOnly(row.checkedInAt)}
                   </p>

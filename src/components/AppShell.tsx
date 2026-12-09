@@ -31,7 +31,6 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
       { href: "/members", label: "Members", icon: "group", permission: "registerMembers" },
-      { href: "/kiosk", label: "Kiosk", icon: "qr", permission: "markAttendance" },
       { href: "/walk-ins", label: "Walk-Ins", icon: "walk", permission: "collectFees" },
     ],
   },
@@ -46,6 +45,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: "ADMINISTRATION",
     items: [
       { href: "/staff", label: "Staff", icon: "badge", permission: "manageStaff" },
+      { href: "/attendance", label: "Attendance", icon: "qr", permission: "markAttendance" },
       { href: "/settings", label: "Settings", icon: "settings" },
     ],
   },
@@ -72,6 +72,9 @@ function getBreadcrumbMeta(pathname: string): { section: string; page: string } 
   }
   if (pathname.startsWith("/staff")) {
     return { section: "Administration", page: "Staff" };
+  }
+  if (pathname.startsWith("/attendance")) {
+    return { section: "Administration", page: "Attendance" };
   }
   if (pathname.startsWith("/settings")) {
     return { section: "Administration", page: "Settings" };
@@ -165,6 +168,14 @@ export function AppShell({ session, children }: AppShellProps) {
   async function handleLogout() {
     await logoutMutation.mutateAsync();
     router.replace("/login");
+  }
+
+  const isAttendanceFullScreen =
+    pathname.startsWith("/attendance") &&
+    Boolean(branch?.weeklyTimings?.attendanceFullScreen);
+
+  if (isAttendanceFullScreen) {
+    return <>{children}</>;
   }
 
   function renderNavGroups(onNavigate?: () => void) {

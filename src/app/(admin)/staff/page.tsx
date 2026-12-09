@@ -75,7 +75,7 @@ const PERMISSION_GROUPS = [
     group: "Members & Attendance",
     items: [
       { key: "registerMembers", label: "Register new members" },
-      { key: "markAttendance", label: "Mark attendance & operate kiosk" },
+      { key: "markAttendance", label: "Mark attendance & operate check-in desk" },
       { key: "collectFees", label: "Collect monthly fees & walk-in passes" },
       { key: "editPayments", label: "Delete or edit past payment transactions" },
     ],

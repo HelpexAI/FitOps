@@ -23,7 +23,7 @@ const FEATURES: Array<{
     icon: "payments",
   },
   {
-    title: "Gender-Shift Kiosk Control",
+    title: "Gender-Shift Attendance Control",
     description:
       "Enforce Ladies-Only and Gents-Only branch hours at check-in with instant Green Allowed, Amber Dues Warning, and Red Blocked alerts.",
     badge: "Shift Enforcement",
@@ -62,10 +62,72 @@ const FEATURES: Array<{
 const FREE_PLAN_HIGHLIGHTS = [
   "Unlimited branches & multi-tenant data isolation",
   "Unlimited members, subscriptions & partial dues tracking",
-  "Reception Check-In Kiosk with Ladies/Gents shift rules",
+  "Reception Attendance terminal with Ladies/Gents shift rules",
   "Cash, Raast & EasyPaisa ledger with append-only audit trail",
   "Member Self-Service Portal & automated credential emails",
   "Granular Staff RBAC, Walk-Ins, Expenses & Monthly Closing P&L",
+];
+
+const ROLES = [
+  {
+    role: "Gym Owners",
+    summary: "Full multi-branch visibility and bottom-line profit control.",
+    points: [
+      "Monthly Closing P&L across subscriptions, admission fees, walk-ins, and bills",
+      "Append-only financial audit trail preventing silent deletions or edits",
+      "Granular per-staff RBAC toggles and branch shift policies",
+    ],
+    icon: "chart" as IconName,
+  },
+  {
+    role: "Branch Managers",
+    summary: "Keep daily operations on schedule without fee leakage.",
+    points: [
+      "Live dues follow-up queue with 1-click WhatsApp fee reminders",
+      "Manager override controls for exceptional shift check-ins",
+      "Trainer assignments, pinned branch notices, and member directory filters",
+    ],
+    icon: "shield" as IconName,
+  },
+  {
+    role: "Front-Desk Reception",
+    summary: "Fast check-ins, walk-in passes, and split-fee collection.",
+    points: [
+      "Numeric member ID lookup on the Attendance screen in under two seconds",
+      "Instant Green Allowed, Amber Dues Warning, and Red Blocked Shift alerts",
+      "One-tap Collect Fee modal right inside the Members directory",
+    ],
+    icon: "qr" as IconName,
+  },
+  {
+    role: "Gym Members",
+    summary: "Self-service transparency from any smartphone browser.",
+    points: [
+      "Live membership expiry countdown and pending balance visibility",
+      "Self-check-in validated against active package and branch shift hours",
+      "Digital payment receipts and pinned gym announcements",
+    ],
+    icon: "person" as IconName,
+  },
+];
+
+const FAQS = [
+  {
+    q: "How does FitOps handle partial fee payments and dues?",
+    a: "During signup or monthly renewal, reception can collect any amount today (splitting Cash, Raast, or EasyPaisa) and set a promised due date. Remaining balances highlight in red across the directory, dashboard, and attendance screen until settled.",
+  },
+  {
+    q: "Can we enforce separate Ladies and Gents gym hours?",
+    a: "Yes. Configure Morning, Evening, and Sunday slots in Branch Settings. Whenever gender-shift enforcement is active, check-ins outside a member's shift are automatically flagged as Blocked Shift unless overridden by an Owner or Manager.",
+  },
+  {
+    q: "Are financial records protected against front-desk tampering?",
+    a: "Every fee collection, registration fee, walk-in pass, and branch expense writes an immutable row to the Transaction ledger. Non-owners cannot delete historical entries or access owner P&L reports.",
+  },
+  {
+    q: "Is FitOps really free for our fitness club?",
+    a: "Yes. Every branch receives unlimited members, staff accounts, attendance check-ins, member portals, and monthly P&L exports at Rs. 0 with no per-member charges.",
+  },
 ];
 
 export default function PublicHomePage() {
@@ -158,15 +220,6 @@ export default function PublicHomePage() {
       {/* Hero Section */}
       <section className="max-w-6xl w-full mx-auto px-5 lg:px-8 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-7 flex flex-col gap-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusPill variant="primary">
-              Multi-Tenant Gym Operations SaaS
-            </StatusPill>
-            <StatusPill variant="success">
-              Cash, Raast &amp; EasyPaisa Ready
-            </StatusPill>
-          </div>
-
           <h1 className="text-[36px] leading-[44px] sm:text-[42px] sm:leading-[50px] font-semibold tracking-[-0.02em] text-on-surface">
             Run Your Gym Without Cash Leaks, Register Chaos, or Shift Mix-Ups
           </h1>
@@ -174,7 +227,7 @@ export default function PublicHomePage() {
           <p className="text-[15px] text-on-surface-variant max-w-xl leading-6">
             FitOps gives Pakistani fitness clubs a crisp, disciplined operating
             system: track one-time admission fees, collect partial dues, enforce
-            Ladies and Gents shift hours at the reception kiosk, and close every
+            Ladies and Gents shift hours at the attendance desk, and close every
             month with an exact net profit ledger.
           </p>
 
@@ -194,11 +247,11 @@ export default function PublicHomePage() {
               <span>Staff &amp; Member Login</span>
             </Link>
             <Link
-              href="/kiosk"
+              href="/attendance"
               className={buttonVariants({ variant: "secondary", size: "lg" })}
             >
               <Icon name="qr" className="h-4 w-4 text-primary" />
-              <span>Attendance Kiosk</span>
+              <span>Attendance Desk</span>
             </Link>
           </div>
         </div>
@@ -324,7 +377,7 @@ export default function PublicHomePage() {
             {
               step: "03",
               title: "Control Check-Ins & Close Month",
-              body: "Run the Reception Kiosk, log generator fuel and utility bills, and export exact monthly net profit.",
+              body: "Run the Attendance check-in screen, log generator fuel and utility bills, and export exact monthly net profit.",
             },
           ].map((item) => (
             <Card key={item.step} padding="md" className="flex flex-col gap-2">
@@ -337,6 +390,56 @@ export default function PublicHomePage() {
               <p className="text-[13px] text-on-surface-variant leading-5">
                 {item.body}
               </p>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      {/* Role-Based Workspaces */}
+      <section className="max-w-6xl w-full mx-auto px-5 lg:px-8 py-10 border-t border-outline-variant flex flex-col gap-5">
+        <div className="flex flex-col gap-1 max-w-2xl">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+            DESIGNED FOR EVERY ROLE
+          </span>
+          <h2 className="text-[24px] leading-8 font-semibold text-on-surface">
+            Purpose-Built Screens for Owners, Staff &amp; Members
+          </h2>
+          <p className="text-[14px] text-on-surface-variant">
+            Keep reception focused on fast floor execution while owners retain
+            complete audit control over branch cashflow and P&amp;L.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {ROLES.map((item) => (
+            <Card key={item.role} padding="md" className="flex flex-col gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-md bg-primary-container text-primary flex items-center justify-center shrink-0">
+                  <Icon name={item.icon} className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-[15px] font-semibold text-on-surface">
+                    {item.role}
+                  </h3>
+                  <p className="text-[12px] text-on-surface-variant">
+                    {item.summary}
+                  </p>
+                </div>
+              </div>
+              <ul className="pt-2 border-t border-outline-variant flex flex-col gap-1.5">
+                {item.points.map((pt) => (
+                  <li
+                    key={pt}
+                    className="flex items-start gap-2 text-[13px] text-on-surface"
+                  >
+                    <Icon
+                      name="check"
+                      className="h-4 w-4 text-success shrink-0 mt-0.5"
+                    />
+                    <span>{pt}</span>
+                  </li>
+                ))}
+              </ul>
             </Card>
           ))}
         </div>
@@ -410,6 +513,31 @@ export default function PublicHomePage() {
         </Card>
       </section>
 
+      {/* Frequently Asked Questions */}
+      <section className="max-w-6xl w-full mx-auto px-5 lg:px-8 py-10 border-t border-outline-variant flex flex-col gap-5">
+        <div className="flex flex-col gap-1">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-primary">
+            PLATFORM OVERVIEW
+          </span>
+          <h2 className="text-[24px] leading-8 font-semibold text-on-surface">
+            Common Questions From Gym Owners
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {FAQS.map((item) => (
+            <Card key={item.q} padding="md" className="flex flex-col gap-2">
+              <h3 className="text-[14px] font-semibold text-on-surface">
+                {item.q}
+              </h3>
+              <p className="text-[13px] text-on-surface-variant leading-5">
+                {item.a}
+              </p>
+            </Card>
+          ))}
+        </div>
+      </section>
+
       {/* Footer */}
       <footer className="mt-auto bg-surface border-t border-outline-variant">
         <div className="max-w-6xl mx-auto px-5 lg:px-8 py-5 flex flex-wrap items-center justify-between gap-4 text-[13px] text-on-surface-variant">
@@ -427,8 +555,8 @@ export default function PublicHomePage() {
             <Link href="/portal" className="hover:text-on-surface">
               Member Portal
             </Link>
-            <Link href="/kiosk" className="hover:text-on-surface">
-              Kiosk
+            <Link href="/attendance" className="hover:text-on-surface">
+              Attendance
             </Link>
           </div>
         </div>

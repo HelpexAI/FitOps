@@ -12,6 +12,7 @@ export interface ShiftSlot {
 export interface BranchWeeklyTimings {
   timezone?: string;
   enforceGenderShifts?: boolean;
+  attendanceFullScreen?: boolean;
   mondayToSaturday?: {
     morning?: ShiftSlot;
     evening?: ShiftSlot;

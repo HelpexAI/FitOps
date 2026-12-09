@@ -1139,7 +1139,33 @@ async function main() {
     ],
   });
 
+  await prisma.superAdmin.upsert({
+    where: { username: "admin" },
+    update: {
+      passwordHash: hashPassword("Tiwana2509"),
+      isActive: true,
+    },
+    create: {
+      username: "admin",
+      name: "Super Admin",
+      passwordHash: hashPassword("Tiwana2509"),
+      isActive: true,
+    },
+  });
+
+  await prisma.platformSetting.upsert({
+    where: { id: "default" },
+    update: {},
+    create: {
+      id: "default",
+      platformName: "FitOps",
+      allowNewRegistrations: true,
+      defaultRegFee: 2000,
+    },
+  });
+
   console.log("Seeded FitOps Pakistan database:", {
+    superAdmin: "admin",
     tenant: tenant.name,
     branch: branch.name,
     staffUsers: 5,

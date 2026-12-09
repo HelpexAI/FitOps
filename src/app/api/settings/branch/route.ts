@@ -17,6 +17,7 @@ const shiftSlotSchema = z.object({
 const weeklyTimingsSchema = z.object({
   timezone: z.string().trim().min(2).max(60).default("Asia/Karachi"),
   enforceGenderShifts: z.boolean().optional(),
+  attendanceFullScreen: z.boolean().optional(),
   mondayToSaturday: z
     .object({
       morning: shiftSlotSchema.optional(),
