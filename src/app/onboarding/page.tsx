@@ -12,12 +12,12 @@ import { SkeletonBlock } from "@/components/ui/Skeleton";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ApiError, apiFetch } from "@/lib/client-api";
 import {
+  type BranchSettingsPayload,
   queryKeys,
   useBranchSettingsQuery,
-  useInvalidateFitOpsCache,
 } from "@/lib/queries";
 import type { ShiftPolicy } from "@/lib/shift";
-import { useAuthSession } from "@/lib/useAuthSession";
+import { type AuthMeResponse, useAuthSession } from "@/lib/useAuthSession";
 
 const CITY_OPTIONS = [
   { value: "Islamabad", label: "Islamabad" },
@@ -44,7 +44,6 @@ export default function OnboardingPage() {
   const { data: session, loading: sessionLoading } = useAuthSession({
     requireStaff: true,
   });
-  const cache = useInvalidateFitOpsCache();
   const branchQuery = useBranchSettingsQuery(Boolean(session));
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -97,12 +96,15 @@ export default function OnboardingPage() {
     "GENTS_ONLY";
   const sundayStatus =
     draft.sundayStatus ?? loaded?.weeklyTimings?.sunday?.status ?? "CLOSED";
-  const defaultRegFee =
-    draft.defaultRegFee ?? (loaded ? String(loaded.defaultRegFee) : "2000");
+  const defaultRegFee = draft.defaultRegFee ?? "";
 
   const saveMutation = useMutation({
+    meta: {
+      pendingTitle: "Completing Setup...",
+      pendingMessage: "Saving gym profile, shifts, and branch settings.",
+    },
     mutationFn: () =>
-      apiFetch("/api/settings/branch", {
+      apiFetch<BranchSettingsPayload>("/api/settings/branch", {
         method: "PATCH",
         body: JSON.stringify({
           gymName: gymName.trim(),
@@ -141,11 +143,35 @@ export default function OnboardingPage() {
           },
         }),
       }),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.authMe }),
-        cache.invalidateBranchAndNotices(),
-      ]);
+    onSuccess: (res) => {
+      queryClient.setQueryData<BranchSettingsPayload>(queryKeys.branchSettings, {
+        branch: res.branch,
+      });
+      queryClient.setQueryData<AuthMeResponse>(queryKeys.authMe, (prev) =>
+        prev
+          ? {
+              ...prev,
+              tenant: prev.tenant
+                ? {
+                    ...prev.tenant,
+                    name: res.branch.tenant.name,
+                    onboardingCompleted: true,
+                  }
+                : prev.tenant,
+              branch: prev.branch
+                ? {
+                    ...prev.branch,
+                    name: res.branch.name,
+                    city: res.branch.city,
+                    address: res.branch.address,
+                    defaultRegFee: res.branch.defaultRegFee,
+                    enforceGenderShifts: res.branch.enforceGenderShifts,
+                    weeklyTimings: res.branch.weeklyTimings,
+                  }
+                : prev.branch,
+            }
+          : prev
+      );
       router.replace("/dashboard");
     },
   });

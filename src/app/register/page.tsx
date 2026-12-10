@@ -11,7 +11,6 @@ import { FormErrorBanner, FormField, Input } from "@/components/ui/Input";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ApiError, apiFetch } from "@/lib/client-api";
-import { queryKeys } from "@/lib/queries";
 
 interface RegisterResponse {
   requiresEmailVerification: boolean;
@@ -50,6 +49,10 @@ export default function RegisterPage() {
   }
 
   const registerMutation = useMutation({
+    meta: {
+      pendingTitle: "Creating Gym Account...",
+      pendingMessage: "Setting up your gym workspace.",
+    },
     mutationFn: (payload: {
       ownerName: string;
       gymName?: string;
@@ -61,26 +64,28 @@ export default function RegisterPage() {
         method: "POST",
         body: JSON.stringify(payload),
       }),
-    onSuccess: async (res) => {
+    onSuccess: (res) => {
       queryClient.clear();
       if (res.requiresEmailVerification) {
         setVerifyStepEmail(res.email ?? email.trim().toLowerCase());
         return;
       }
-      await queryClient.invalidateQueries({ queryKey: queryKeys.authMe });
       router.replace(res.redirectTo ?? "/onboarding");
     },
   });
 
   const verifyOtpMutation = useMutation({
+    meta: {
+      pendingTitle: "Verifying Code...",
+      pendingMessage: "Confirming your email and opening gym setup.",
+    },
     mutationFn: (payload: { email: string; otp: string }) =>
       apiFetch<{ verified: boolean; redirectTo: string }>("/api/auth/verify-email", {
         method: "POST",
         body: JSON.stringify(payload),
       }),
-    onSuccess: async (res) => {
+    onSuccess: (res) => {
       queryClient.clear();
-      await queryClient.invalidateQueries({ queryKey: queryKeys.authMe });
       router.replace(res.redirectTo || "/onboarding");
     },
   });

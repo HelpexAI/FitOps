@@ -35,13 +35,17 @@ export default function SuperAdminLoginPage() {
   }, [meQuery.data, router]);
 
   const loginMutation = useMutation({
+    meta: {
+      pendingTitle: "Signing In...",
+      pendingMessage: "Authenticating Super Admin console.",
+    },
     mutationFn: (payload: { username: string; password: string }) =>
       apiFetch<{ admin: SuperAdminInfo }>("/api/admin/auth/login", {
         method: "POST",
         body: JSON.stringify(payload),
       }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["admin"] });
+    onSuccess: (res) => {
+      queryClient.setQueryData(["admin", "me"], res);
       router.replace("/admin/dashboard");
     },
   });

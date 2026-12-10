@@ -165,7 +165,6 @@ export function useInvalidateFitOpsCache() {
     invalidateAttendance: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.attendanceFeed });
       void queryClient.invalidateQueries({ queryKey: queryKeys.membersRoot });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.authMe });
     },
     invalidateStaff: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.staff });
@@ -174,6 +173,9 @@ export function useInvalidateFitOpsCache() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.branchSettings });
       void queryClient.invalidateQueries({ queryKey: queryKeys.announcements });
       void queryClient.invalidateQueries({ queryKey: queryKeys.authMe });
+    },
+    invalidateNotices: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.announcements });
     },
   };
 }

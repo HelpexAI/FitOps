@@ -203,7 +203,7 @@ export function clearSessionCookie(response: NextResponse): void {
   });
 }
 
-function normalizePermissions(raw: unknown, role: UserRole): PermissionsMap {
+export function normalizePermissions(raw: unknown, role: UserRole): PermissionsMap {
   const base: PermissionsMap = { ...ROLE_DEFAULT_PERMISSIONS[role] };
   if (raw && typeof raw === "object" && !Array.isArray(raw)) {
     for (const key of PERMISSION_KEYS) {
@@ -214,6 +214,12 @@ function normalizePermissions(raw: unknown, role: UserRole): PermissionsMap {
     }
   }
   return base;
+}
+
+export async function getSessionClaims(): Promise<SessionPayload | null> {
+  const token = await extractSessionToken();
+  if (!token) return null;
+  return verifySessionToken(token);
 }
 
 export function hasPermission(

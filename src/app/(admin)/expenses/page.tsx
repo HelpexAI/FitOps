@@ -60,7 +60,8 @@ export default function ExpensesPage() {
   const [category, setCategory] = useState<string>("FOOD_REFRESHMENTS");
   const [description, setDescription] = useState("");
   const [vendorName, setVendorName] = useState("");
-  const [amount, setAmount] = useState("1200");
+  const [amount, setAmount] = useState("");
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [paidFrom, setPaidFrom] = useState<"CASH_DRAWER" | "BANK_RAAST">(
     "CASH_DRAWER"
   );
@@ -85,6 +86,10 @@ export default function ExpensesPage() {
   });
 
   const createExpenseMutation = useMutation({
+    meta: {
+      pendingTitle: "Logging Expense...",
+      pendingMessage: "Recording expense entry in the ledger.",
+    },
     mutationFn: () =>
       apiFetch("/api/expenses", {
         method: "POST",
@@ -99,6 +104,8 @@ export default function ExpensesPage() {
     onSuccess: () => {
       setDescription("");
       setVendorName("");
+      setAmount("");
+      setValidationError(null);
       cache.invalidateExpenses();
     },
   });
@@ -115,11 +122,12 @@ export default function ExpensesPage() {
   const foodAmount = byCatMap.get("FOOD_REFRESHMENTS") ?? 0;
 
   const errorMessage =
-    createExpenseMutation.error instanceof ApiError
+    validationError ??
+    (createExpenseMutation.error instanceof ApiError
       ? createExpenseMutation.error.message
       : createExpenseMutation.error
         ? "Failed to log expense."
-        : null;
+        : null);
 
   const columns: DataTableColumn<ExpenseRow>[] = [
     {
@@ -242,8 +250,19 @@ export default function ExpensesPage() {
           </div>
         )}
         <form
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
+            if (!description.trim()) {
+              setValidationError("Expense description is required.");
+              return;
+            }
+            const parsedAmt = Number(amount);
+            if (!amount.trim() || !Number.isFinite(parsedAmt) || parsedAmt <= 0) {
+              setValidationError("Enter an expense amount greater than 0.");
+              return;
+            }
+            setValidationError(null);
             createExpenseMutation.mutate();
           }}
           className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center"
@@ -282,8 +301,12 @@ export default function ExpensesPage() {
               required
               prefixSlot="Rs."
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => {
+                setValidationError(null);
+                setAmount(e.target.value);
+              }}
               aria-label="Amount"
+              placeholder="Amount"
               className="tabular-nums"
             />
           </div>

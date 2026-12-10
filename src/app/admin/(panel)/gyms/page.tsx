@@ -84,6 +84,10 @@ export default function SuperAdminGymsPage() {
   });
 
   const patchGymMutation = useMutation({
+    meta: {
+      pendingTitle: "Updating Gym...",
+      pendingMessage: "Saving tenant status and profile changes.",
+    },
     mutationFn: (payload: {
       id: string;
       name?: string;
@@ -94,8 +98,8 @@ export default function SuperAdminGymsPage() {
         method: "PATCH",
         body: JSON.stringify(payload),
       }),
-    onSuccess: async (_res, variables) => {
-      await queryClient.invalidateQueries({ queryKey: ["admin"] });
+    onSuccess: (_res, variables) => {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "gyms"] });
       setEditingGym(null);
       setFormError(null);
       setNameError(null);

@@ -42,7 +42,8 @@ export default function WalkInsPage() {
   const [phone, setPhone] = useState("");
   const [gender, setGender] = useState<"MALE" | "FEMALE">("MALE");
   const [passType, setPassType] = useState("Standard");
-  const [feeAmount, setFeeAmount] = useState("500");
+  const [feeAmount, setFeeAmount] = useState("");
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<
     "CASH" | "RAAST" | "EASYPAISA"
   >("CASH");
@@ -70,6 +71,10 @@ export default function WalkInsPage() {
   });
 
   const createWalkInMutation = useMutation({
+    meta: {
+      pendingTitle: "Logging Walk-In...",
+      pendingMessage: "Issuing day-pass and recording payment.",
+    },
     mutationFn: () =>
       apiFetch("/api/walk-ins", {
         method: "POST",
@@ -78,13 +83,15 @@ export default function WalkInsPage() {
           phone: phone.trim() || null,
           gender,
           passType,
-          feeAmount: Number(feeAmount) || 500,
+          feeAmount: Number(feeAmount),
           paymentMethod,
         }),
       }),
     onSuccess: () => {
       setVisitorName("");
       setPhone("");
+      setFeeAmount("");
+      setValidationError(null);
       cache.invalidateWalkIns();
     },
   });
@@ -93,11 +100,12 @@ export default function WalkInsPage() {
   const summary = walkInsQuery.data?.summary ?? { count: 0, totalCollected: 0 };
 
   const errorMessage =
-    createWalkInMutation.error instanceof ApiError
+    validationError ??
+    (createWalkInMutation.error instanceof ApiError
       ? createWalkInMutation.error.message
       : createWalkInMutation.error
         ? "Failed to log walk-in entry."
-        : null;
+        : null);
 
   const columns: DataTableColumn<WalkInItem>[] = [
     {
@@ -204,8 +212,19 @@ export default function WalkInsPage() {
           )}
 
           <form
+            noValidate
             onSubmit={(e) => {
               e.preventDefault();
+              if (!visitorName.trim()) {
+                setValidationError("Visitor full name is required.");
+                return;
+              }
+              const parsedFee = Number(feeAmount);
+              if (!feeAmount.trim() || !Number.isFinite(parsedFee) || parsedFee < 0) {
+                setValidationError("Enter the day-pass fee amount.");
+                return;
+              }
+              setValidationError(null);
               createWalkInMutation.mutate();
             }}
             className="flex flex-col gap-3.5"
@@ -299,7 +318,11 @@ export default function WalkInsPage() {
                 step="50"
                 prefixSlot="Rs."
                 value={feeAmount}
-                onChange={(e) => setFeeAmount(e.target.value)}
+                onChange={(e) => {
+                  setValidationError(null);
+                  setFeeAmount(e.target.value);
+                }}
+                placeholder="Enter amount"
                 className="tabular-nums"
               />
             </div>

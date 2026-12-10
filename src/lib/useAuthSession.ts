@@ -102,7 +102,7 @@ export function useAuthSession(options?: {
     queryKey: AUTH_ME_QUERY_KEY,
     queryFn: () => apiFetch<AuthMeResponse>("/api/auth/me"),
     retry: false,
-    staleTime: 60 * 1000,
+    staleTime: 2 * 60 * 1000,
   });
 
   useEffect(() => {

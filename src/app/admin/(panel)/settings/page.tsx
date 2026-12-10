@@ -65,6 +65,10 @@ function PlatformDefaultsForm({
   const [platformSavedMsg, setPlatformSavedMsg] = useState<string | null>(null);
 
   const updatePlatformMutation = useMutation({
+    meta: {
+      pendingTitle: "Saving Defaults...",
+      pendingMessage: "Updating platform registration defaults.",
+    },
     mutationFn: (payload: {
       section: "platform";
       platformName: string;
@@ -79,8 +83,11 @@ function PlatformDefaultsForm({
           body: JSON.stringify(payload),
         }
       ),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["admin"] });
+    onSuccess: (res) => {
+      queryClient.setQueryData<AdminSettingsResponse>(
+        ["admin", "settings"],
+        (prev) => (prev ? { ...prev, platform: res.platform } : prev)
+      );
       setPlatformErrors({});
       setPlatformSavedMsg("Platform settings saved.");
     },
@@ -252,6 +259,10 @@ function SuperAdminAccountForm({
   const [accountSavedMsg, setAccountSavedMsg] = useState<string | null>(null);
 
   const updateAccountMutation = useMutation({
+    meta: {
+      pendingTitle: "Updating Account...",
+      pendingMessage: "Saving Super Admin credentials.",
+    },
     mutationFn: (payload: {
       section: "account";
       name: string;
@@ -266,8 +277,12 @@ function SuperAdminAccountForm({
           body: JSON.stringify(payload),
         }
       ),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["admin"] });
+    onSuccess: (res) => {
+      queryClient.setQueryData<AdminSettingsResponse>(
+        ["admin", "settings"],
+        (prev) => (prev ? { ...prev, admin: res.admin } : prev)
+      );
+      queryClient.setQueryData(["admin", "me"], { admin: res.admin });
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");

@@ -60,8 +60,8 @@ function CollectFeeForm({
     latestSub?.startDate,
     latestSub?.endDate
   );
-  const existingFee =
-    latestSub?.totalFee ?? matchedPkg?.fee ?? packages[0]?.fee ?? 4500;
+  const hasExistingFee = typeof latestSub?.totalFee === "number";
+  const existingFee = latestSub?.totalFee ?? matchedPkg?.fee;
 
   const defaultPkgKey = matchedPkg
     ? matchedPkg.id
@@ -70,13 +70,21 @@ function CollectFeeForm({
       : (packages[0]?.id ?? "__custom__");
 
   const defaultPkgName =
-    matchedPkg?.name ?? (existingName || packages[0]?.name || "Monthly Package");
-  const defaultPkgFee = String(
-    matchedPkg?.fee ?? (existingName ? existingFee : (packages[0]?.fee ?? 4500))
-  );
-  const defaultPkgDays = String(
-    matchedPkg?.days ?? (existingName ? existingDays : (packages[0]?.days ?? 30))
-  );
+    matchedPkg?.name ?? (existingName || packages[0]?.name || "");
+  const defaultPkgFee = matchedPkg
+    ? String(matchedPkg.fee)
+    : existingName && existingFee !== undefined
+      ? String(existingFee)
+      : packages[0]
+        ? String(packages[0].fee)
+        : "";
+  const defaultPkgDays = matchedPkg
+    ? String(matchedPkg.days)
+    : existingName
+      ? String(existingDays)
+      : packages[0]
+        ? String(packages[0].days)
+        : "";
 
   const defaultMode: "COLLECT_DUES" | "RENEW" =
     latestSub && latestSub.balanceDue > 0 ? "COLLECT_DUES" : "RENEW";
@@ -86,15 +94,11 @@ function CollectFeeForm({
   const [pkgName, setPkgName] = useState(defaultPkgName);
   const [pkgFee, setPkgFee] = useState(defaultPkgFee);
   const [pkgDays, setPkgDays] = useState(defaultPkgDays);
-  const [amountInput, setAmountInput] = useState<string | null>(null);
+  const [amountInput, setAmountInput] = useState<string>("");
+  const [validationError, setValidationError] = useState<string | null>(null);
   const [payMethod, setPayMethod] = useState<"CASH" | "RAAST" | "EASYPAISA">("CASH");
 
   const mode = modeInput ?? defaultMode;
-  const amount =
-    amountInput ??
-    (mode === "COLLECT_DUES"
-      ? String(latestSub?.balanceDue ?? 0)
-      : pkgFee);
 
   const packageOptions = useMemo(() => {
     const opts = packages.map((p) => {
@@ -104,15 +108,18 @@ function CollectFeeForm({
       return {
         value: p.id,
         label: `${p.name} — ${formatPKR(p.fee)}`,
-        hint: isCurrent ? `${p.days} Days · Current` : `${p.days} Days`,
+        hint: isCurrent ? `${p.days} Days · Existing` : `${p.days} Days`,
       };
     });
 
     if (existingName && !matchedPkg) {
       opts.unshift({
         value: "__existing__",
-        label: `${existingName} — ${formatPKR(existingFee)}`,
-        hint: `${existingDays} Days · Current`,
+        label:
+          hasExistingFee && existingFee !== undefined
+            ? `${existingName} — ${formatPKR(existingFee)}`
+            : existingName,
+        hint: `${existingDays} Days · Existing`,
       });
     }
 
@@ -123,17 +130,15 @@ function CollectFeeForm({
     });
 
     return opts;
-  }, [existingDays, existingFee, existingName, matchedPkg, packages]);
+  }, [existingDays, existingFee, existingName, hasExistingFee, matchedPkg, packages]);
 
   function handlePackageChange(nextKey: string) {
+    setValidationError(null);
     setSelectedPkgKey(nextKey);
     if (nextKey === "__existing__") {
       setPkgName(existingName);
-      setPkgFee(String(existingFee));
+      setPkgFee(existingFee !== undefined ? String(existingFee) : "");
       setPkgDays(String(existingDays));
-      if (mode === "RENEW") {
-        setAmountInput(String(existingFee));
-      }
       return;
     }
 
@@ -142,13 +147,14 @@ function CollectFeeForm({
       setPkgName(found.name);
       setPkgFee(String(found.fee));
       setPkgDays(String(found.days));
-      if (mode === "RENEW") {
-        setAmountInput(String(found.fee));
-      }
     }
   }
 
   const paymentMutation = useMutation({
+    meta: {
+      pendingTitle: "Recording Payment...",
+      pendingMessage: "Updating membership balance and ledger receipt.",
+    },
     mutationFn: () => {
       if (mode === "COLLECT_DUES") {
         return apiFetch(`/api/members/${member.id}/payments`, {
@@ -156,7 +162,7 @@ function CollectFeeForm({
           body: JSON.stringify({
             mode: "COLLECT_DUES",
             subscriptionId: latestSub?.id,
-            amount: Number(amount) || 0,
+            amount: Number(amountInput),
             paymentMethod: payMethod,
           }),
         });
@@ -165,11 +171,11 @@ function CollectFeeForm({
         method: "POST",
         body: JSON.stringify({
           mode: "RENEW",
-          packageName: pkgName,
-          durationDays: Number(pkgDays) || 30,
-          totalFee: Number(pkgFee) || 0,
+          packageName: pkgName.trim(),
+          durationDays: Number(pkgDays),
+          totalFee: Number(pkgFee),
           discount: 0,
-          paidAmount: Number(amount) || 0,
+          paidAmount: Number(amountInput),
           paymentMethod: payMethod,
         }),
       });
@@ -181,29 +187,71 @@ function CollectFeeForm({
     },
   });
 
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setValidationError(null);
+
+    if (mode === "RENEW") {
+      if (pkgName.trim().length < 2) {
+        setValidationError("Enter a package name (minimum 2 characters).");
+        return;
+      }
+      const parsedPkgFee = Number(pkgFee);
+      if (!pkgFee.trim() || !Number.isFinite(parsedPkgFee) || parsedPkgFee < 0) {
+        setValidationError("Enter the renewal package fee.");
+        return;
+      }
+      const parsedDays = Number(pkgDays);
+      if (!pkgDays.trim() || !Number.isFinite(parsedDays) || parsedDays < 1) {
+        setValidationError("Enter renewal duration in days.");
+        return;
+      }
+    }
+
+    const parsedPay = Number(amountInput);
+    if (!amountInput.trim() || !Number.isFinite(parsedPay)) {
+      setValidationError(
+        mode === "COLLECT_DUES"
+          ? "Enter the dues amount collected."
+          : "Enter the amount paid now (enter 0 if unpaid)."
+      );
+      return;
+    }
+    if (mode === "COLLECT_DUES" && parsedPay <= 0) {
+      setValidationError("Dues payment must be greater than 0.");
+      return;
+    }
+    if (parsedPay < 0) {
+      setValidationError("Amount cannot be negative.");
+      return;
+    }
+
+    paymentMutation.mutate();
+  }
+
   const modalError =
-    paymentMutation.error instanceof ApiError
+    validationError ??
+    (paymentMutation.error instanceof ApiError
       ? paymentMutation.error.message
       : paymentMutation.error
         ? "Payment failed. Please verify inputs."
-        : null;
+        : null);
+
+  const fillSuggestion =
+    mode === "COLLECT_DUES"
+      ? latestSub?.balanceDue ?? 0
+      : Number(pkgFee) || 0;
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        paymentMutation.mutate();
-      }}
-      className="flex flex-col gap-4"
-    >
+    <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
       <div className="bg-surface-subtle p-1 rounded-md border border-outline-variant grid grid-cols-2 gap-1">
         <button
           type="button"
           disabled={!latestSub || latestSub.balanceDue === 0}
           onClick={() => {
+            setValidationError(null);
             setModeInput("COLLECT_DUES");
-            setAmountInput(String(latestSub?.balanceDue ?? 0));
+            setAmountInput("");
           }}
           className={`h-8 px-2 rounded text-[12px] font-medium tabular-nums disabled:opacity-40 transition-colors ${
             mode === "COLLECT_DUES"
@@ -216,8 +264,9 @@ function CollectFeeForm({
         <button
           type="button"
           onClick={() => {
+            setValidationError(null);
             setModeInput("RENEW");
-            setAmountInput(pkgFee);
+            setAmountInput("");
           }}
           className={`h-8 px-2 rounded text-[12px] font-medium transition-colors ${
             mode === "RENEW"
@@ -246,19 +295,21 @@ function CollectFeeForm({
 
       {mode === "RENEW" && (
         <div className="flex flex-col gap-3">
-          <FormField label="Membership Package *" htmlFor="collect-pkg-select">
-            <Select
-              id="collect-pkg-select"
-              value={selectedPkgKey}
-              onValueChange={handlePackageChange}
-              options={packageOptions}
-              searchable={false}
-              className="w-full"
-            />
-          </FormField>
+          {packageOptions.length > 1 && (
+            <FormField label="Membership Package *" htmlFor="collect-pkg-select">
+              <Select
+                id="collect-pkg-select"
+                value={selectedPkgKey}
+                onValueChange={handlePackageChange}
+                options={packageOptions}
+                searchable={false}
+                className="w-full"
+              />
+            </FormField>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <FormField label="Package Name" className="sm:col-span-1">
+            <FormField label="Package Name *" className="sm:col-span-1">
               <Input
                 type="text"
                 value={pkgName}
@@ -266,27 +317,27 @@ function CollectFeeForm({
                   setSelectedPkgKey("__custom__");
                   setPkgName(e.target.value);
                 }}
+                placeholder="e.g., Monthly Gym"
               />
             </FormField>
-            <FormField label="Fee">
+            <FormField label="Fee *">
               <Input
                 type="number"
                 min="0"
                 prefixSlot="Rs."
                 value={pkgFee}
-                onChange={(e) => {
-                  setPkgFee(e.target.value);
-                  setAmountInput(e.target.value);
-                }}
+                onChange={(e) => setPkgFee(e.target.value)}
+                placeholder="4500"
                 className="tabular-nums"
               />
             </FormField>
-            <FormField label="Duration (Days)">
+            <FormField label="Duration (Days) *">
               <Input
                 type="number"
                 min="1"
                 value={pkgDays}
                 onChange={(e) => setPkgDays(e.target.value)}
+                placeholder="30"
                 className="tabular-nums"
               />
             </FormField>
@@ -294,18 +345,42 @@ function CollectFeeForm({
         </div>
       )}
 
-      <FormField label="Amount Paying Now *" htmlFor="collect-modal-amt">
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <label
+            htmlFor="collect-modal-amt"
+            className="text-[12px] font-semibold text-on-surface"
+          >
+            Amount Paying Now *
+          </label>
+          {fillSuggestion > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setValidationError(null);
+                setAmountInput(String(fillSuggestion));
+              }}
+              className="text-[11px] font-semibold text-primary hover:underline tabular-nums"
+            >
+              Fill {formatPKR(fillSuggestion)}
+            </button>
+          )}
+        </div>
         <Input
           id="collect-modal-amt"
           type="number"
           min="0"
           required
           prefixSlot="Rs."
-          value={amount}
-          onChange={(e) => setAmountInput(e.target.value)}
+          value={amountInput}
+          onChange={(e) => {
+            setValidationError(null);
+            setAmountInput(e.target.value);
+          }}
+          placeholder="Enter amount"
           className="tabular-nums"
         />
-      </FormField>
+      </div>
 
       <div className="flex flex-col gap-1.5">
         <span className="text-[12px] font-semibold text-on-surface">

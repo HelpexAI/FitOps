@@ -25,7 +25,7 @@ const weeklyTimingsSchema = z.object({
   timezone: z.string().trim().min(2).max(60).default("Asia/Karachi"),
   enforceGenderShifts: z.boolean().optional(),
   attendanceFullScreen: z.boolean().optional(),
-  packages: z.array(gymPackageSchema).min(1).max(50).optional(),
+  packages: z.array(gymPackageSchema).max(50).optional(),
   mondayToSaturday: z
     .object({
       morning: shiftSlotSchema.optional(),
@@ -52,7 +52,7 @@ const updateBranchSchema = z.object({
   whatsappNumber: z.string().trim().min(6).max(30).optional(),
   defaultRegFee: z.coerce.number().int().min(0).optional(),
   enforceGenderShifts: z.boolean().optional(),
-  packages: z.array(gymPackageSchema).min(1).max(50).optional(),
+  packages: z.array(gymPackageSchema).max(50).optional(),
   weeklyTimings: weeklyTimingsSchema.optional(),
   markOnboardingComplete: z.boolean().optional(),
 });

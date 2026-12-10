@@ -17,13 +17,14 @@ import {
 } from "@/lib/packages";
 import {
   type AnnouncementItem,
+  type BranchSettingsPayload,
   queryKeys,
   useAnnouncementsQuery,
   useBranchSettingsQuery,
   useInvalidateFitOpsCache,
 } from "@/lib/queries";
 import type { ShiftPolicy } from "@/lib/shift";
-import { useAuthSession } from "@/lib/useAuthSession";
+import { type AuthMeResponse, useAuthSession } from "@/lib/useAuthSession";
 
 const SHIFT_POLICY_OPTIONS = [
   { value: "LADIES_ONLY", label: "Ladies Only" },
@@ -75,8 +76,8 @@ export default function SettingsPage() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   const [newPkgName, setNewPkgName] = useState("");
-  const [newPkgFee, setNewPkgFee] = useState("4500");
-  const [newPkgDays, setNewPkgDays] = useState("30");
+  const [newPkgFee, setNewPkgFee] = useState("");
+  const [newPkgDays, setNewPkgDays] = useState("");
   const [pkgError, setPkgError] = useState<string | null>(null);
 
   const gymName = draftGymName ?? loadedBranch?.tenant.name ?? "";
@@ -119,9 +120,39 @@ export default function SettingsPage() {
     false;
   const packages = resolveBranchPackages(loadedBranch?.weeklyTimings);
 
+  function applyBranchToCache(updatedBranch: BranchSettingsPayload["branch"]) {
+    queryClient.setQueryData<BranchSettingsPayload>(queryKeys.branchSettings, {
+      branch: updatedBranch,
+    });
+    queryClient.setQueryData<AuthMeResponse>(queryKeys.authMe, (prev) =>
+      prev
+        ? {
+            ...prev,
+            tenant: prev.tenant
+              ? { ...prev.tenant, name: updatedBranch.tenant.name }
+              : prev.tenant,
+            branch: prev.branch
+              ? {
+                  ...prev.branch,
+                  name: updatedBranch.name,
+                  address: updatedBranch.address,
+                  defaultRegFee: updatedBranch.defaultRegFee,
+                  enforceGenderShifts: updatedBranch.enforceGenderShifts,
+                  weeklyTimings: updatedBranch.weeklyTimings,
+                }
+              : prev.branch,
+          }
+        : prev
+    );
+  }
+
   const saveBranchMutation = useMutation({
+    meta: {
+      pendingTitle: "Saving Branch Settings...",
+      pendingMessage: "Updating schedule, timings, and gym profile.",
+    },
     mutationFn: () =>
-      apiFetch("/api/settings/branch", {
+      apiFetch<BranchSettingsPayload>("/api/settings/branch", {
         method: "PATCH",
         body: JSON.stringify({
           gymName,
@@ -157,16 +188,17 @@ export default function SettingsPage() {
           },
         }),
       }),
-    onSuccess: async () => {
+    onSuccess: (res) => {
       setStatusMessage("Branch schedule and receipt profile saved.");
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.authMe }),
-        cache.invalidateBranchAndNotices(),
-      ]);
+      applyBranchToCache(res.branch);
     },
   });
 
   const publishMutation = useMutation({
+    meta: {
+      pendingTitle: "Publishing Notice...",
+      pendingMessage: "Posting announcement to the gym feed.",
+    },
     mutationFn: () =>
       apiFetch("/api/announcements", {
         method: "POST",
@@ -181,23 +213,24 @@ export default function SettingsPage() {
       setNoticeTitle("");
       setNoticeBody("");
       setStatusMessage("Announcement published.");
-      cache.invalidateBranchAndNotices();
+      cache.invalidateNotices();
     },
   });
 
   const savePackagesMutation = useMutation({
+    meta: {
+      pendingTitle: "Updating Packages...",
+      pendingMessage: "Saving membership package plans.",
+    },
     mutationFn: (nextPackages: GymPackage[]) =>
-      apiFetch("/api/settings/branch", {
+      apiFetch<BranchSettingsPayload>("/api/settings/branch", {
         method: "PATCH",
         body: JSON.stringify({ packages: nextPackages }),
       }),
-    onSuccess: async () => {
+    onSuccess: (res) => {
       setPkgError(null);
       setStatusMessage("Membership packages updated.");
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.authMe }),
-        cache.invalidateBranchAndNotices(),
-      ]);
+      applyBranchToCache(res.branch);
     },
     onError: (err) => {
       setPkgError(
@@ -211,18 +244,20 @@ export default function SettingsPage() {
   function handleAddPackage() {
     setStatusMessage(null);
     const trimmedName = newPkgName.trim();
-    const fee = Number(newPkgFee);
-    const days = Number(newPkgDays);
+    const feeRaw = newPkgFee.trim();
+    const daysRaw = newPkgDays.trim();
+    const fee = Number(feeRaw);
+    const days = Number(daysRaw);
 
     if (trimmedName.length < 2) {
       setPkgError("Package name must be at least 2 characters.");
       return;
     }
-    if (!Number.isFinite(fee) || fee < 0) {
+    if (!feeRaw || !Number.isFinite(fee) || fee < 0) {
       setPkgError("Enter a valid non-negative package fee.");
       return;
     }
-    if (!Number.isFinite(days) || days < 1) {
+    if (!daysRaw || !Number.isFinite(days) || days < 1) {
       setPkgError("Duration must be at least 1 day.");
       return;
     }
@@ -245,17 +280,13 @@ export default function SettingsPage() {
       },
     ];
     setNewPkgName("");
-    setNewPkgFee("4500");
-    setNewPkgDays("30");
+    setNewPkgFee("");
+    setNewPkgDays("");
     savePackagesMutation.mutate(nextPackages);
   }
 
   function handleRemovePackage(pkgId: string) {
     setStatusMessage(null);
-    if (packages.length <= 1) {
-      setPkgError("Keep at least one membership package.");
-      return;
-    }
     const nextPackages = packages.filter((p) => p.id !== pkgId);
     savePackagesMutation.mutate(nextPackages);
   }
@@ -267,7 +298,7 @@ export default function SettingsPage() {
         body: JSON.stringify({ id: item.id, isPinned: !item.isPinned }),
       }),
     onSuccess: () => {
-      cache.invalidateBranchAndNotices();
+      cache.invalidateNotices();
     },
   });
 
@@ -515,31 +546,37 @@ export default function SettingsPage() {
               )}
 
               <div className="divide-y divide-outline-variant rounded-md border border-outline-variant bg-background overflow-hidden">
-                {packages.map((pkg) => (
-                  <div
-                    key={pkg.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-[13px] font-semibold text-on-surface">
-                        {pkg.name}
-                      </p>
-                      <p className="text-[12px] text-on-surface-variant tabular-nums">
-                        {formatPKR(pkg.fee)} · {pkg.days} Days
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={packages.length <= 1 || savePackagesMutation.isPending}
-                      onClick={() => handleRemovePackage(pkg.id)}
-                    >
-                      <Icon name="close" className="h-3.5 w-3.5" />
-                      Remove
-                    </Button>
+                {packages.length === 0 ? (
+                  <div className="px-3 py-4 text-[12px] text-on-surface-variant">
+                    No packages configured yet. Add a package below to select it when registering or renewing members.
                   </div>
-                ))}
+                ) : (
+                  packages.map((pkg) => (
+                    <div
+                      key={pkg.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-[13px] font-semibold text-on-surface">
+                          {pkg.name}
+                        </p>
+                        <p className="text-[12px] text-on-surface-variant tabular-nums">
+                          {formatPKR(pkg.fee)} · {pkg.days} Days
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        disabled={savePackagesMutation.isPending}
+                        onClick={() => handleRemovePackage(pkg.id)}
+                      >
+                        <Icon name="close" className="h-3.5 w-3.5" />
+                        Remove
+                      </Button>
+                    </div>
+                  ))
+                )}
               </div>
 
               <form
@@ -578,6 +615,7 @@ export default function SettingsPage() {
                         setPkgError(null);
                         setNewPkgFee(e.target.value);
                       }}
+                      placeholder="4500"
                       className="tabular-nums"
                     />
                   </FormField>
@@ -591,6 +629,7 @@ export default function SettingsPage() {
                         setPkgError(null);
                         setNewPkgDays(e.target.value);
                       }}
+                      placeholder="30"
                       className="tabular-nums"
                     />
                   </FormField>

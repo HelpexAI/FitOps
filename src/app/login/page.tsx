@@ -12,7 +12,6 @@ import { SkeletonBlock } from "@/components/ui/Skeleton";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ApiError, apiFetch } from "@/lib/client-api";
-import { queryKeys } from "@/lib/queries";
 import type { UserRole } from "@/lib/useAuthSession";
 
 interface LoginResponse {
@@ -92,6 +91,10 @@ function LoginScreen() {
   }
 
   const loginMutation = useMutation({
+    meta: {
+      pendingTitle: "Signing In...",
+      pendingMessage: "Verifying your credentials and loading workspace.",
+    },
     mutationFn: (payload: {
       email: string;
       password: string;
@@ -101,7 +104,7 @@ function LoginScreen() {
         method: "POST",
         body: JSON.stringify(payload),
       }),
-    onSuccess: async (res) => {
+    onSuccess: (res) => {
       queryClient.clear();
       if (res.mustChangePassword) {
         setPendingRole(res.user.role);
@@ -110,7 +113,6 @@ function LoginScreen() {
         setPasswordChangeStep(true);
         return;
       }
-      await queryClient.invalidateQueries({ queryKey: queryKeys.authMe });
       router.replace(
         resolveDestination(res.user.role, res.user.tenant?.onboardingCompleted)
       );
@@ -123,6 +125,10 @@ function LoginScreen() {
   });
 
   const changePasswordMutation = useMutation({
+    meta: {
+      pendingTitle: "Updating Password...",
+      pendingMessage: "Activating your account with your new password.",
+    },
     mutationFn: (payload: { currentPassword?: string; newPassword: string }) =>
       apiFetch<{ success: boolean; user: { role: UserRole } }>(
         "/api/auth/change-password",
@@ -131,23 +137,25 @@ function LoginScreen() {
           body: JSON.stringify(payload),
         }
       ),
-    onSuccess: async (res) => {
+    onSuccess: (res) => {
       const targetRole = res.user?.role ?? effectivePendingRole;
       queryClient.clear();
-      await queryClient.invalidateQueries({ queryKey: queryKeys.authMe });
       router.replace(resolveDestination(targetRole, effectiveOnboardingDone));
     },
   });
 
   const verifyOtpMutation = useMutation({
+    meta: {
+      pendingTitle: "Verifying Email...",
+      pendingMessage: "Confirming verification code and signing you in.",
+    },
     mutationFn: (payload: { email: string; otp: string }) =>
       apiFetch<{ verified: boolean; redirectTo: string }>("/api/auth/verify-email", {
         method: "POST",
         body: JSON.stringify(payload),
       }),
-    onSuccess: async (res) => {
+    onSuccess: (res) => {
       queryClient.clear();
-      await queryClient.invalidateQueries({ queryKey: queryKeys.authMe });
       router.replace(res.redirectTo || "/onboarding");
     },
   });

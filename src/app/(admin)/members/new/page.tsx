@@ -44,11 +44,14 @@ function RegisterMemberInner() {
   const [email, setEmail] = useState("");
 
   const [selectedPkgId, setSelectedPkgId] = useState<string | null>(null);
+  const [manualPkgName, setManualPkgName] = useState("");
+  const [manualPkgFee, setManualPkgFee] = useState("");
+  const [manualPkgDays, setManualPkgDays] = useState("");
   const [startDate, setStartDate] = useState("");
   const [includeRegFee, setIncludeRegFee] = useState(true);
-  const [regFeeAmountInput, setRegFeeAmountInput] = useState<string | null>(null);
-  const [discount, setDiscount] = useState("0");
-  const [paidAmountInput, setPaidAmountInput] = useState<string | null>(null);
+  const [regFeeAmountInput, setRegFeeAmountInput] = useState<string>("");
+  const [discount, setDiscount] = useState("");
+  const [paidAmountInput, setPaidAmountInput] = useState<string>("");
   const [paymentMethod, setPaymentMethod] = useState<PayMethod>("CASH");
   const [promisedDueDate, setPromisedDueDate] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -70,37 +73,61 @@ function RegisterMemberInner() {
     [branchQuery.data?.branch.weeklyTimings, session?.branch?.weeklyTimings]
   );
 
-  const packageOptions = useMemo(
-    () =>
-      packages.map((p) => ({
-        value: p.id,
-        label: `${p.name} — ${formatPKR(p.fee)}`,
-        hint: `${p.days} Days`,
-      })),
-    [packages]
-  );
+  const packageOptions = useMemo(() => {
+    const opts = packages.map((p) => ({
+      value: p.id,
+      label: `${p.name} — ${formatPKR(p.fee)}`,
+      hint: `${p.days} Days`,
+    }));
+    if (opts.length > 0) {
+      opts.push({
+        value: "__custom__",
+        label: "Custom Package",
+        hint: "Manual plan & fee",
+      });
+    }
+    return opts;
+  }, [packages]);
 
   const defaultBranchRegFee =
     branchQuery.data?.branch.defaultRegFee ?? session?.branch?.defaultRegFee ?? 2000;
-  const regFeeAmount = regFeeAmountInput ?? String(defaultBranchRegFee);
-  const activePkg =
-    packages.find((p) => p.id === selectedPkgId) ?? packages[0];
-  const regFeeNum = includeRegFee ? Math.max(0, Number(regFeeAmount) || 0) : 0;
+  const effectiveSelectedPkgId =
+    selectedPkgId ?? (packages[0]?.id ?? "__custom__");
+  const isCustomPkg =
+    packages.length === 0 || effectiveSelectedPkgId === "__custom__";
+  const selectedPresetPkg = isCustomPkg
+    ? null
+    : packages.find((p) => p.id === effectiveSelectedPkgId) ?? packages[0] ?? null;
+
+  const activePkgName = selectedPresetPkg
+    ? selectedPresetPkg.name
+    : manualPkgName.trim() || "Membership Package";
+  const activePkgFee = selectedPresetPkg
+    ? selectedPresetPkg.fee
+    : Math.max(0, Number(manualPkgFee) || 0);
+  const activePkgDays = selectedPresetPkg
+    ? selectedPresetPkg.days
+    : Math.max(1, Number(manualPkgDays) || 30);
+
+  const regFeeNum = includeRegFee ? Math.max(0, Number(regFeeAmountInput) || 0) : 0;
   const discountNum = Math.max(0, Number(discount) || 0);
-  const grandTotal = Math.max(0, activePkg.fee + regFeeNum - discountNum);
-  const paidAmount = paidAmountInput ?? String(grandTotal);
-  const paidNum = Math.max(0, Number(paidAmount) || 0);
+  const grandTotal = Math.max(0, activePkgFee + regFeeNum - discountNum);
+  const paidNum = Math.max(0, Number(paidAmountInput) || 0);
   const balanceDue = Math.max(0, grandTotal - paidNum);
 
   const expiryPreview = useMemo(() => {
     if (!startDate) return "—";
     const d = new Date(startDate);
     if (Number.isNaN(d.getTime())) return "—";
-    d.setDate(d.getDate() + activePkg.days);
+    d.setDate(d.getDate() + activePkgDays);
     return formatShortDate(d);
-  }, [activePkg.days, startDate]);
+  }, [activePkgDays, startDate]);
 
   const registerMutation = useMutation({
+    meta: {
+      pendingTitle: "Registering Member...",
+      pendingMessage: "Creating member profile and recording fee payment.",
+    },
     mutationFn: () =>
       apiFetch<{ member: { id: string } }>("/api/members", {
         method: "POST",
@@ -113,10 +140,10 @@ function RegisterMemberInner() {
           joiningDate: joiningDate || undefined,
           assignedTrainer: assignedTrainer || null,
           createPortalAccount,
-          packageName: activePkg.name,
-          durationDays: activePkg.days,
+          packageName: activePkgName,
+          durationDays: activePkgDays,
           startDate: startDate || undefined,
-          packageFee: activePkg.fee,
+          packageFee: activePkgFee,
           discount: discountNum,
           includeRegFee,
           regFeeAmount: regFeeNum,
@@ -135,6 +162,36 @@ function RegisterMemberInner() {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setValidationError(null);
+    if (!name.trim()) {
+      setValidationError("Member full name is required.");
+      return;
+    }
+    if (!phone.trim()) {
+      setValidationError("Member phone number is required.");
+      return;
+    }
+    if (isCustomPkg) {
+      if (manualPkgName.trim().length < 2) {
+        setValidationError("Enter a package name (minimum 2 characters).");
+        return;
+      }
+      if (!manualPkgFee.trim() || Number(manualPkgFee) < 0) {
+        setValidationError("Enter the package fee amount.");
+        return;
+      }
+      if (!manualPkgDays.trim() || Number(manualPkgDays) < 1) {
+        setValidationError("Enter package duration in days.");
+        return;
+      }
+    }
+    if (includeRegFee && !regFeeAmountInput.trim()) {
+      setValidationError("Enter the registration fee amount or uncheck it.");
+      return;
+    }
+    if (!paidAmountInput.trim()) {
+      setValidationError("Enter the amount paid today (enter 0 if unpaid).");
+      return;
+    }
     if (paidNum > grandTotal) {
       setValidationError(
         `Amount paid today cannot exceed grand total (${formatPKR(grandTotal)}).`
@@ -173,6 +230,7 @@ function RegisterMemberInner() {
       )}
 
       <form
+        noValidate
         onSubmit={handleSubmit}
         className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
       >
@@ -332,19 +390,35 @@ function RegisterMemberInner() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 items-end">
-              <FormField label="Select Package *" htmlFor="m-pkg" className="sm:col-span-6">
-                <Select
-                  id="m-pkg"
-                  value={activePkg.id}
-                  onValueChange={(v) => {
-                    setSelectedPkgId(v);
-                    setPaidAmountInput(null);
-                  }}
-                  options={packageOptions}
-                  searchable={false}
-                  className="w-full"
-                />
-              </FormField>
+              {packages.length > 0 ? (
+                <FormField label="Select Package *" htmlFor="m-pkg" className="sm:col-span-6">
+                  <Select
+                    id="m-pkg"
+                    value={effectiveSelectedPkgId}
+                    onValueChange={(v) => setSelectedPkgId(v)}
+                    options={packageOptions}
+                    searchable={false}
+                    className="w-full"
+                  />
+                </FormField>
+              ) : (
+                <div className="sm:col-span-6 flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-semibold text-on-surface">
+                      Package Plan *
+                    </span>
+                    <Link
+                      href="/settings"
+                      className="text-[11px] font-semibold text-primary hover:underline"
+                    >
+                      Add plans in Settings
+                    </Link>
+                  </div>
+                  <div className="h-9 px-3 flex items-center bg-surface-subtle border border-outline-variant rounded-md text-[12px] text-on-surface-variant">
+                    No saved packages — enter plan details below
+                  </div>
+                </div>
+              )}
               <FormField label="Start Date" htmlFor="m-start" className="sm:col-span-3">
                 <Input
                   id="m-start"
@@ -364,6 +438,43 @@ function RegisterMemberInner() {
               </div>
             </div>
 
+            {isCustomPkg && (
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3.5 rounded-md border border-outline-variant bg-surface-subtle p-3">
+                <FormField label="Package Name *" htmlFor="m-pkg-name" className="sm:col-span-6">
+                  <Input
+                    id="m-pkg-name"
+                    type="text"
+                    value={manualPkgName}
+                    onChange={(e) => setManualPkgName(e.target.value)}
+                    placeholder="e.g., Monthly Strength + Cardio"
+                  />
+                </FormField>
+                <FormField label="Package Fee *" htmlFor="m-pkg-fee" className="sm:col-span-3">
+                  <Input
+                    id="m-pkg-fee"
+                    type="number"
+                    min="0"
+                    prefixSlot="Rs."
+                    value={manualPkgFee}
+                    onChange={(e) => setManualPkgFee(e.target.value)}
+                    placeholder="4500"
+                    className="tabular-nums"
+                  />
+                </FormField>
+                <FormField label="Duration (Days) *" htmlFor="m-pkg-days" className="sm:col-span-3">
+                  <Input
+                    id="m-pkg-days"
+                    type="number"
+                    min="1"
+                    value={manualPkgDays}
+                    onChange={(e) => setManualPkgDays(e.target.value)}
+                    placeholder="30"
+                    className="tabular-nums"
+                  />
+                </FormField>
+              </div>
+            )}
+
             <div className="bg-background border border-outline-variant rounded-md p-3.5 flex flex-wrap items-center justify-between gap-4">
               <label className="flex items-center gap-2.5 cursor-pointer">
                 <input
@@ -382,17 +493,29 @@ function RegisterMemberInner() {
                 </div>
               </label>
 
-              <Input
-                type="number"
-                min="0"
-                step="100"
-                prefixSlot="Rs."
-                disabled={!includeRegFee}
-                value={regFeeAmount}
-                onChange={(e) => setRegFeeAmountInput(e.target.value)}
-                containerClassName="w-36"
-                className="tabular-nums"
-              />
+              <div className="flex items-center gap-2">
+                {includeRegFee && defaultBranchRegFee > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setRegFeeAmountInput(String(defaultBranchRegFee))}
+                    className="text-[11px] font-semibold text-primary hover:underline whitespace-nowrap"
+                  >
+                    Use default ({formatPKR(defaultBranchRegFee)})
+                  </button>
+                )}
+                <Input
+                  type="number"
+                  min="0"
+                  step="100"
+                  prefixSlot="Rs."
+                  disabled={!includeRegFee}
+                  value={regFeeAmountInput}
+                  onChange={(e) => setRegFeeAmountInput(e.target.value)}
+                  placeholder="Enter fee"
+                  containerClassName="w-36"
+                  className="tabular-nums"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -405,6 +528,7 @@ function RegisterMemberInner() {
                   prefixSlot="Rs."
                   value={discount}
                   onChange={(e) => setDiscount(e.target.value)}
+                  placeholder="0"
                   className="tabular-nums"
                 />
               </FormField>
@@ -418,7 +542,24 @@ function RegisterMemberInner() {
                 </div>
               </div>
 
-              <FormField label="Amount Paid Today *" htmlFor="m-paid">
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="m-paid"
+                    className="text-[12px] font-semibold text-on-surface"
+                  >
+                    Amount Paid Today *
+                  </label>
+                  {grandTotal > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setPaidAmountInput(String(grandTotal))}
+                      className="text-[11px] font-semibold text-primary hover:underline"
+                    >
+                      Fill full
+                    </button>
+                  )}
+                </div>
                 <Input
                   id="m-paid"
                   type="number"
@@ -426,11 +567,12 @@ function RegisterMemberInner() {
                   step="100"
                   required
                   prefixSlot="Rs."
-                  value={paidAmount}
+                  value={paidAmountInput}
                   onChange={(e) => setPaidAmountInput(e.target.value)}
+                  placeholder="Enter amount"
                   className="tabular-nums"
                 />
-              </FormField>
+              </div>
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -503,9 +645,9 @@ function RegisterMemberInner() {
 
           <div className="flex flex-col gap-2 text-[13px]">
             <div className="flex items-center justify-between">
-              <span className="text-on-surface-variant">{activePkg.name}</span>
+              <span className="text-on-surface-variant">{activePkgName}</span>
               <span className="text-on-surface tabular-nums font-medium">
-                {formatPKR(activePkg.fee)}
+                {formatPKR(activePkgFee)}
               </span>
             </div>
             <div className="flex items-center justify-between">

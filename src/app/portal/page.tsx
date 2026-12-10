@@ -52,6 +52,10 @@ export default function MemberPortalPage() {
   }, []);
 
   const checkInMutation = useMutation({
+    meta: {
+      pendingTitle: "Recording Check-In...",
+      pendingMessage: "Validating your membership and current shift.",
+    },
     mutationFn: () =>
       apiFetch<{ allowed: boolean; status: string; reason: string }>(
         "/api/attendance/checkin",
@@ -60,7 +64,7 @@ export default function MemberPortalPage() {
           body: JSON.stringify({ source: "MEMBER_PORTAL" }),
         }
       ),
-    onSuccess: async (res) => {
+    onSuccess: (res) => {
       setCheckInMsg({
         variant:
           res.status === "ALLOWED"
@@ -70,8 +74,8 @@ export default function MemberPortalPage() {
               : "error",
         text: res.reason,
       });
-      await cache.invalidateAttendance();
-      await refresh();
+      cache.invalidateAttendance();
+      void refresh();
     },
     onError: (err) => {
       setCheckInMsg({

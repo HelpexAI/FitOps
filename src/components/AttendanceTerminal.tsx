@@ -109,10 +109,10 @@ export function AttendanceTerminal({
           overrideShift,
         }),
       }).then((res) => ({ res, clearInput })),
-    onSuccess: async ({ res, clearInput }) => {
+    onSuccess: ({ res, clearInput }) => {
       setResult(res);
       if (clearInput) setQuery("");
-      await cache.invalidateAttendance();
+      cache.invalidateAttendance();
     },
   });
 
