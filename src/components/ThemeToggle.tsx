@@ -31,7 +31,13 @@ function subscribe(callback: () => void): () => void {
   };
 }
 
-export function ThemeToggle({ compact = false }: { compact?: boolean }) {
+export function ThemeToggle({
+  compact = false,
+  pill = false,
+}: {
+  compact?: boolean;
+  pill?: boolean;
+}) {
   const theme = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   useEffect(() => {
@@ -58,12 +64,23 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
     <button
       type="button"
       onClick={toggleTheme}
+      aria-label={
+        theme === "light"
+          ? "Switch to Midnight Ink (Dark)"
+          : "Switch to Cobalt & Sun (Light)"
+      }
       title={
         theme === "light"
           ? "Switch to Midnight Ink (Dark)"
           : "Switch to Cobalt & Sun (Light)"
       }
-      className="h-8 inline-flex shrink-0 items-center gap-1.5 rounded-md border border-outline-variant bg-surface px-2.5 text-[12px] font-medium text-on-surface transition-all duration-150 hover:bg-surface-subtle active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 border border-outline-variant bg-surface text-[12px] font-medium text-on-surface transition-all duration-150 hover:bg-surface-subtle active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 cursor-pointer ${
+        pill
+          ? compact
+            ? "h-9 w-9 rounded-full"
+            : "h-9 rounded-full px-3"
+          : "h-8 rounded-md px-2.5"
+      }`}
     >
       <Icon
         name={theme === "light" ? "moon" : "sun"}

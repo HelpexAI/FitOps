@@ -6,7 +6,7 @@ import "./globals.css";
 const manrope = Manrope({
   variable: "--font-manrope",
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700"],
   display: "swap",
 });
 
@@ -22,7 +22,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`light ${manrope.variable} h-full antialiased`}>
+    <html lang="en" className={`light scroll-smooth ${manrope.variable} h-full antialiased`}>
       <body className="min-h-full bg-background text-on-background font-body flex flex-col">
         <QueryProvider>{children}</QueryProvider>
       </body>
