@@ -17,7 +17,7 @@ const QUICK_ROUTES = [
   { href: "/walk-ins", label: "Walk-In Day Passes", section: "Operations" },
   { href: "/expenses", label: "Expenses Ledger", section: "Finance" },
   { href: "/reports", label: "Monthly Closing P&L", section: "Finance" },
-  { href: "/staff", label: "Staff & Permissions", section: "Administration" },
+  { href: "/employees", label: "Employees & Trainers", section: "Administration" },
   { href: "/settings", label: "Branch Settings", section: "Administration" },
 ];
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { UserRole } from "@/app/generated/prisma/client";
 import {
   getSessionClaims,
+  listUserMemberships,
   normalizePermissions,
   resolveBranchId,
 } from "@/lib/auth";
@@ -21,47 +22,95 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const requestedBranchId = url.searchParams.get("branchId");
 
-    // Single primary DB query fetching user + tenant + branch (plus member if linked)
-    const userRow = await prisma.user.findUnique({
-      where: { id: claims.sub },
-      select: {
-        id: true,
-        tenantId: true,
-        branchId: true,
-        name: true,
-        email: true,
-        phone: true,
-        role: true,
-        shiftAccess: true,
-        permissions: true,
-        mustChangePassword: true,
-        isActive: true,
-        memberId: true,
-        tenant: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            planTier: true,
-            onboardingCompleted: true,
+    const membership = claims.membershipId
+      ? await prisma.tenantMembership.findUnique({
+          where: { id: claims.membershipId },
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                phone: true,
+                mustChangePassword: true,
+                isActive: true,
+              },
+            },
+            tenant: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                planTier: true,
+                onboardingCompleted: true,
+                isActive: true,
+              },
+            },
+            branch: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+                city: true,
+                address: true,
+                defaultRegFee: true,
+                enforceGenderShifts: true,
+                weeklyTimings: true,
+              },
+            },
           },
-        },
-        branch: {
-          select: {
-            id: true,
-            name: true,
-            code: true,
-            city: true,
-            address: true,
-            defaultRegFee: true,
-            enforceGenderShifts: true,
-            weeklyTimings: true,
+        })
+      : await prisma.tenantMembership.findFirst({
+          where: {
+            userId: claims.sub,
+            tenantId: claims.tenantId,
+            role: claims.role,
+            isActive: true,
           },
-        },
-      },
-    });
+          include: {
+            user: {
+              select: {
+                id: true,
+                name: true,
+                email: true,
+                phone: true,
+                mustChangePassword: true,
+                isActive: true,
+              },
+            },
+            tenant: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                planTier: true,
+                onboardingCompleted: true,
+                isActive: true,
+              },
+            },
+            branch: {
+              select: {
+                id: true,
+                name: true,
+                code: true,
+                city: true,
+                address: true,
+                defaultRegFee: true,
+                enforceGenderShifts: true,
+                weeklyTimings: true,
+              },
+            },
+          },
+        });
 
-    if (!userRow || !userRow.isActive || userRow.tenantId !== claims.tenantId) {
+    if (
+      !membership ||
+      !membership.isActive ||
+      !membership.user.isActive ||
+      !membership.tenant.isActive ||
+      membership.userId !== claims.sub ||
+      membership.tenantId !== claims.tenantId
+    ) {
       return NextResponse.json(
         { error: "Authentication required." },
         { status: 401 }
@@ -69,18 +118,20 @@ export async function GET(request: Request) {
     }
 
     const user = {
-      id: userRow.id,
-      tenantId: userRow.tenantId,
-      branchId: userRow.branchId,
-      name: userRow.name,
-      email: userRow.email,
-      phone: userRow.phone,
-      role: userRow.role,
-      shiftAccess: userRow.shiftAccess,
-      permissions: normalizePermissions(userRow.permissions, userRow.role),
-      mustChangePassword: userRow.mustChangePassword,
-      isActive: userRow.isActive,
-      memberId: userRow.memberId,
+      id: membership.user.id,
+      membershipId: membership.id,
+      tenantId: membership.tenantId,
+      branchId: membership.branchId,
+      name: membership.user.name,
+      email: membership.user.email,
+      phone: membership.user.phone,
+      role: membership.role,
+      shiftAccess: membership.shiftAccess,
+      permissions: normalizePermissions(membership.permissions, membership.role),
+      mustChangePassword: membership.user.mustChangePassword,
+      isActive: membership.isActive,
+      memberId: membership.memberId,
+      employeeId: membership.employeeId,
     };
 
     const resolved = await resolveBranchId(user, requestedBranchId);
@@ -90,8 +141,8 @@ export async function GET(request: Request) {
 
     const branchId = resolved.branchId;
     const branch =
-      userRow.branch && userRow.branch.id === branchId
-        ? userRow.branch
+      membership.branch && membership.branch.id === branchId
+        ? membership.branch
         : await prisma.branch.findUnique({
             where: { id: branchId },
             select: {
@@ -151,12 +202,15 @@ export async function GET(request: Request) {
       }
     }
 
+    const memberships = await listUserMemberships(user.id);
+
     return NextResponse.json({
       user,
-      tenant: userRow.tenant,
+      tenant: membership.tenant,
       branch,
       member,
       memberReceipts,
+      memberships,
     });
   } catch (error) {
     return handleApiError(error);

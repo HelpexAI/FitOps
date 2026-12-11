@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { CardListSkeleton, SkeletonBlock, Spinner } from "@/components/ui/Skeleton";
@@ -28,11 +29,29 @@ import { useAuthSession } from "@/lib/useAuthSession";
 type PortalTab = "home" | "attendance" | "payments" | "profile";
 
 export default function MemberPortalPage() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const { data: session, loading: sessionLoading, refresh } = useAuthSession({
     requireMember: true,
   });
   const cache = useInvalidateFitOpsCache();
   const logoutMutation = useLogoutMutation();
+
+  const switchMutation = useMutation({
+    mutationFn: (membershipId: string) =>
+      apiFetch<{ redirectTo: string }>("/api/auth/switch-workspace", {
+        method: "POST",
+        body: JSON.stringify({ membershipId }),
+      }),
+    onSuccess: (res) => {
+      queryClient.clear();
+      if (res.redirectTo !== "/portal") {
+        router.replace(res.redirectTo);
+      } else {
+        void refresh();
+      }
+    },
+  });
 
   const attendanceQuery = useAttendanceFeedQuery(Boolean(session));
   const announcementsQuery = useAnnouncementsQuery(Boolean(session));
@@ -151,6 +170,27 @@ export default function MemberPortalPage() {
             </button>
           </div>
         </header>
+
+        {(session.memberships?.length ?? 0) > 1 && (
+          <div className="bg-surface border-b border-outline-variant px-4 py-2.5 flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant shrink-0">
+              Gym Switcher
+            </span>
+            <select
+              aria-label="Switch linked gym"
+              value={session.user.membershipId}
+              disabled={switchMutation.isPending}
+              onChange={(e) => switchMutation.mutate(e.target.value)}
+              className="h-8 max-w-[240px] rounded-md border border-outline-variant bg-background px-2 text-[12px] font-medium text-on-surface"
+            >
+              {(session.memberships ?? []).map((m) => (
+                <option key={m.membershipId} value={m.membershipId}>
+                  {m.tenantName} ({m.role === "MEMBER" ? "Member" : m.employeeType ?? m.role})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <main className="p-4 flex flex-col gap-4 flex-1">
           {tab === "home" && (

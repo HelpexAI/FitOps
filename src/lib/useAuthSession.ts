@@ -15,6 +15,7 @@ export type UserRole =
 
 export interface SessionUser {
   id: string;
+  membershipId: string;
   tenantId: string;
   branchId: string | null;
   name: string;
@@ -25,6 +26,23 @@ export interface SessionUser {
   permissions: Record<string, boolean | undefined>;
   mustChangePassword: boolean;
   memberId: string | null;
+  employeeId?: string | null;
+}
+
+export interface WorkspaceMembershipItem {
+  membershipId: string;
+  tenantId: string;
+  tenantName: string;
+  tenantSlug: string;
+  onboardingCompleted: boolean;
+  branchId: string | null;
+  branchName: string | null;
+  branchCode: string | null;
+  role: UserRole;
+  memberId: string | null;
+  memberCode: string | null;
+  employeeId: string | null;
+  employeeType: string | null;
 }
 
 export interface SessionBranch {
@@ -84,6 +102,7 @@ export interface AuthMeResponse {
     }>;
   } | null;
   memberReceipts?: PortalReceipt[];
+  memberships?: WorkspaceMembershipItem[];
 }
 
 export const AUTH_ME_QUERY_KEY = ["auth", "me"] as const;

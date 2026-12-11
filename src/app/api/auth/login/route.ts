@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { UserRole } from "@/app/generated/prisma/client";
 import {
+  listUserMemberships,
+  normalizePermissions,
   setSessionCookie,
   signSessionToken,
   verifyPassword,
@@ -27,20 +29,28 @@ export async function POST(request: Request) {
     const user = await prisma.user.findUnique({
       where: { email },
       include: {
-        tenant: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            onboardingCompleted: true,
-            isActive: true,
+        memberships: {
+          where: { isActive: true, tenant: { isActive: true } },
+          orderBy: { createdAt: "asc" },
+          include: {
+            tenant: {
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                onboardingCompleted: true,
+                isActive: true,
+              },
+            },
+            branch: {
+              select: { id: true, name: true, code: true, city: true },
+            },
           },
         },
-        branch: { select: { id: true, name: true, code: true, city: true } },
       },
     });
 
-    if (!user || !user.isActive || !user.tenant.isActive) {
+    if (!user || !user.isActive) {
       return NextResponse.json(
         { error: "Invalid email or password." },
         { status: 401 }
@@ -55,20 +65,6 @@ export async function POST(request: Request) {
       );
     }
 
-    if (portalType === "staff" && user.role === UserRole.MEMBER) {
-      return NextResponse.json(
-        { error: "Member accounts must sign in via Member." },
-        { status: 403 }
-      );
-    }
-
-    if (portalType === "member" && user.role !== UserRole.MEMBER) {
-      return NextResponse.json(
-        { error: "Staff accounts must sign in via Gym." },
-        { status: 403 }
-      );
-    }
-
     if (!user.emailVerified && isEmailConfigured()) {
       return NextResponse.json(
         {
@@ -80,6 +76,46 @@ export async function POST(request: Request) {
       );
     }
 
+    if (user.memberships.length === 0) {
+      return NextResponse.json(
+        { error: "No active gym workspace or membership is linked to this account." },
+        { status: 403 }
+      );
+    }
+
+    const staffMemberships = user.memberships.filter(
+      (m) => m.role !== UserRole.MEMBER
+    );
+    const memberMemberships = user.memberships.filter(
+      (m) => m.role === UserRole.MEMBER && m.memberId
+    );
+
+    let matching = user.memberships;
+    if (portalType === "staff") {
+      if (staffMemberships.length === 0) {
+        return NextResponse.json(
+          { error: "Member accounts must sign in via Member." },
+          { status: 403 }
+        );
+      }
+      matching = staffMemberships;
+    } else if (portalType === "member") {
+      if (memberMemberships.length === 0) {
+        return NextResponse.json(
+          { error: "Staff accounts must sign in via Gym." },
+          { status: 403 }
+        );
+      }
+      matching = memberMemberships;
+    }
+
+    const active = matching[0];
+    const allMemberships = await listUserMemberships(user.id);
+    const matchingIds = new Set(matching.map((m) => m.id));
+    const matchingSummaries = allMemberships.filter((m) =>
+      matchingIds.has(m.membershipId)
+    );
+
     await prisma.user.update({
       where: { id: user.id },
       data: { lastLoginAt: new Date() },
@@ -87,10 +123,12 @@ export async function POST(request: Request) {
 
     const token = await signSessionToken({
       sub: user.id,
-      tenantId: user.tenantId,
-      branchId: user.branchId,
-      role: user.role,
-      memberId: user.memberId,
+      membershipId: active.id,
+      tenantId: active.tenantId,
+      branchId: active.branchId,
+      role: active.role,
+      memberId: active.memberId,
+      employeeId: active.employeeId,
       mustChangePassword: user.mustChangePassword,
       email: user.email,
       name: user.name,
@@ -99,20 +137,25 @@ export async function POST(request: Request) {
     const response = NextResponse.json({
       token,
       mustChangePassword: user.mustChangePassword,
+      requiresWorkspaceSelect: matching.length > 1,
+      availableWorkspaces: matchingSummaries,
+      allMemberships,
       user: {
         id: user.id,
-        tenantId: user.tenantId,
-        branchId: user.branchId,
+        membershipId: active.id,
+        tenantId: active.tenantId,
+        branchId: active.branchId,
         name: user.name,
         email: user.email,
         phone: user.phone,
-        role: user.role,
-        shiftAccess: user.shiftAccess,
-        permissions: user.permissions,
+        role: active.role,
+        shiftAccess: active.shiftAccess,
+        permissions: normalizePermissions(active.permissions, active.role),
         mustChangePassword: user.mustChangePassword,
-        memberId: user.memberId,
-        tenant: user.tenant,
-        branch: user.branch,
+        memberId: active.memberId,
+        employeeId: active.employeeId,
+        tenant: active.tenant,
+        branch: active.branch,
       },
     });
 

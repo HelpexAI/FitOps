@@ -10,13 +10,16 @@ import { Icon } from "@/components/ui/Icon";
 import { FormErrorBanner, FormField, Input } from "@/components/ui/Input";
 import { SkeletonBlock } from "@/components/ui/Skeleton";
 import { StatusPill } from "@/components/ui/StatusPill";
+import { FitOpsLogo } from "@/components/FitOpsLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ApiError, apiFetch } from "@/lib/client-api";
-import type { UserRole } from "@/lib/useAuthSession";
+import type { UserRole, WorkspaceMembershipItem } from "@/lib/useAuthSession";
 
 interface LoginResponse {
   token: string;
   mustChangePassword: boolean;
+  requiresWorkspaceSelect?: boolean;
+  availableWorkspaces?: WorkspaceMembershipItem[];
   user: {
     id: string;
     name: string;
@@ -51,6 +54,9 @@ function LoginScreen() {
   >(undefined);
 
   const [verifyEmailMode, setVerifyEmailMode] = useState<string | null>(null);
+  const [workspaceChoices, setWorkspaceChoices] = useState<
+    WorkspaceMembershipItem[]
+  >([]);
   const [otpCode, setOtpCode] = useState("");
   const [infoNotice, setInfoNotice] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -106,11 +112,17 @@ function LoginScreen() {
       }),
     onSuccess: (res) => {
       queryClient.clear();
+      const choices = res.availableWorkspaces ?? [];
       if (res.mustChangePassword) {
         setPendingRole(res.user.role);
         setPendingOnboardingCompleted(res.user.tenant?.onboardingCompleted);
+        setWorkspaceChoices(choices);
         setCurrentPasswordForChange(password);
         setPasswordChangeStep(true);
+        return;
+      }
+      if (res.requiresWorkspaceSelect && choices.length > 1) {
+        setWorkspaceChoices(choices);
         return;
       }
       router.replace(
@@ -140,7 +152,23 @@ function LoginScreen() {
     onSuccess: (res) => {
       const targetRole = res.user?.role ?? effectivePendingRole;
       queryClient.clear();
+      if (workspaceChoices.length > 1) {
+        setPasswordChangeStep(false);
+        return;
+      }
       router.replace(resolveDestination(targetRole, effectiveOnboardingDone));
+    },
+  });
+
+  const selectWorkspaceMutation = useMutation({
+    mutationFn: (membershipId: string) =>
+      apiFetch<{ redirectTo: string }>("/api/auth/switch-workspace", {
+        method: "POST",
+        body: JSON.stringify({ membershipId }),
+      }),
+    onSuccess: (res) => {
+      queryClient.clear();
+      router.replace(res.redirectTo);
     },
   });
 
@@ -244,7 +272,9 @@ function LoginScreen() {
             ? "Unable to update password. Please try again."
             : verifyOtpMutation.error instanceof ApiError
               ? verifyOtpMutation.error.message
-              : null);
+              : selectWorkspaceMutation.error instanceof ApiError
+                ? selectWorkspaceMutation.error.message
+                : null);
 
   return (
     <main className="min-h-screen grid grid-cols-1 lg:grid-cols-9 bg-background text-on-background">
@@ -255,19 +285,7 @@ function LoginScreen() {
       >
         <header className="flex items-center justify-between gap-2">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-md bg-primary flex items-center justify-center shrink-0">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <rect x="3" y="3" width="8" height="8" rx="2" fill="#FFFFFF" />
-                <rect x="13" y="3" width="8" height="8" rx="2" fill="#E8EEFC" />
-                <rect x="3" y="13" width="8" height="8" rx="2" fill="#E8EEFC" />
-                <path
-                  d="M13 17H21M17 13V21"
-                  stroke="#FFFFFF"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </div>
+            <FitOpsLogo size="md" rounded="md" />
             <span className="text-[16px] font-semibold tracking-tight text-on-sidebar">
               FitOps
             </span>
@@ -408,6 +426,59 @@ function LoginScreen() {
                   Resend Code
                 </Button>
               </div>
+            </>
+          ) : workspaceChoices.length > 1 ? (
+            <>
+              <div className="flex flex-col gap-1">
+                <StatusPill variant="primary" className="self-start">
+                  Multiple Gyms Linked
+                </StatusPill>
+                <h2 className="text-[20px] font-semibold text-on-surface mt-1">
+                  Select Gym to Open
+                </h2>
+                <p className="text-[13px] text-on-surface-variant">
+                  Your account is linked to multiple gyms. Choose which one to enter now—you
+                  can switch anytime inside the app.
+                </p>
+              </div>
+
+              <FormErrorBanner message={serverError} />
+
+              <div className="flex flex-col gap-2.5">
+                {workspaceChoices.map((w) => (
+                  <button
+                    key={w.membershipId}
+                    type="button"
+                    disabled={selectWorkspaceMutation.isPending}
+                    onClick={() => selectWorkspaceMutation.mutate(w.membershipId)}
+                    className="w-full text-left rounded-lg border border-outline-variant bg-surface hover:border-primary hover:bg-primary-container/30 p-3.5 flex items-center justify-between gap-3 transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[14px] font-semibold text-on-surface truncate">
+                        {w.tenantName}
+                      </p>
+                      <p className="text-[12px] text-on-surface-variant truncate">
+                        {w.branchName ?? "Main Branch"}
+                        {w.memberCode ? ` · #${w.memberCode}` : ""}
+                      </p>
+                    </div>
+                    <StatusPill variant={w.role === "MEMBER" ? "primary" : "success"}>
+                      {w.role === "MEMBER"
+                        ? "Member"
+                        : w.employeeType ?? w.role}
+                    </StatusPill>
+                  </button>
+                ))}
+              </div>
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setWorkspaceChoices([])}
+              >
+                Use a different account
+              </Button>
             </>
           ) : mustChangeMode ? (
             <>

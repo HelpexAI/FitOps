@@ -69,22 +69,20 @@ export async function POST(request: Request) {
       },
       select: {
         id: true,
-        tenantId: true,
-        branchId: true,
         name: true,
         email: true,
-        role: true,
-        memberId: true,
         mustChangePassword: true,
       },
     });
 
     const token = await signSessionToken({
       sub: updated.id,
-      tenantId: updated.tenantId,
-      branchId: updated.branchId,
-      role: updated.role,
-      memberId: updated.memberId,
+      membershipId: user.membershipId,
+      tenantId: user.tenantId,
+      branchId: user.branchId,
+      role: user.role,
+      memberId: user.memberId,
+      employeeId: user.employeeId,
       mustChangePassword: false,
       email: updated.email,
       name: updated.name,
@@ -94,7 +92,14 @@ export async function POST(request: Request) {
       success: true,
       mustChangePassword: false,
       token,
-      user: updated,
+      user: {
+        ...updated,
+        membershipId: user.membershipId,
+        tenantId: user.tenantId,
+        branchId: user.branchId,
+        role: user.role,
+        memberId: user.memberId,
+      },
     });
 
     setSessionCookie(response, token);

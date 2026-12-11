@@ -20,7 +20,7 @@ import {
   handleApiError,
   parseJsonBody,
 } from "@/lib/api-utils";
-import { sendWelcomeEmail } from "@/lib/email";
+import { sendWelcomeEmail, sendWorkspaceLinkedEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 
 const createMemberSchema = z
@@ -131,12 +131,18 @@ export async function GET(request: Request) {
             orderBy: { endDate: "desc" },
             take: 1,
           },
-          userAccount: {
+          membership: {
             select: {
               id: true,
-              email: true,
-              mustChangePassword: true,
               isActive: true,
+              user: {
+                select: {
+                  id: true,
+                  email: true,
+                  mustChangePassword: true,
+                  isActive: true,
+                },
+              },
             },
           },
         },
@@ -146,6 +152,14 @@ export async function GET(request: Request) {
     return NextResponse.json({
       members: members.map((m) => ({
         ...m,
+        userAccount: m.membership
+          ? {
+              id: m.membership.user.id,
+              email: m.membership.user.email,
+              mustChangePassword: m.membership.user.mustChangePassword,
+              isActive: m.membership.isActive && m.membership.user.isActive,
+            }
+          : null,
         latestSubscription: m.subscriptions[0] ?? null,
         pendingBalance: m.subscriptions[0]?.balanceDue ?? 0,
       })),
@@ -175,16 +189,28 @@ export async function POST(request: Request) {
     const { user, tenantId, branchId } = auth.ctx;
     const normalizedEmail = data.email?.trim().toLowerCase() || null;
 
+    let existingUser: { id: string; email: string; name: string } | null = null;
     if (data.createPortalAccount && normalizedEmail) {
-      const existingUser = await prisma.user.findUnique({
+      const found = await prisma.user.findUnique({
         where: { email: normalizedEmail },
-        select: { id: true },
+        include: {
+          memberships: {
+            where: { tenantId, role: UserRole.MEMBER },
+            select: { id: true },
+          },
+        },
       });
-      if (existingUser) {
-        return NextResponse.json(
-          { error: "A user account with this email already exists." },
-          { status: 409 }
-        );
+      if (found) {
+        if (found.memberships.length > 0) {
+          return NextResponse.json(
+            {
+              error:
+                "A member portal account with this email already exists in this gym.",
+            },
+            { status: 409 }
+          );
+        }
+        existingUser = { id: found.id, email: found.email, name: found.name };
       }
     }
 
@@ -221,9 +247,10 @@ export async function POST(request: Request) {
     const endDate = new Date(startDate);
     endDate.setDate(endDate.getDate() + data.durationDays);
 
-    const tempPassword = data.createPortalAccount
-      ? generateTemporaryPassword(12)
-      : null;
+    const tempPassword =
+      data.createPortalAccount && !existingUser
+        ? generateTemporaryPassword(12)
+        : null;
 
     const result = await prisma.$transaction(async (tx) => {
       const memberCode = await generateNextMemberCode(
@@ -316,21 +343,33 @@ export async function POST(request: Request) {
         mustChangePassword: boolean;
       } | null = null;
 
-      if (data.createPortalAccount && normalizedEmail && tempPassword) {
-        portalUser = await tx.user.create({
+      if (data.createPortalAccount && normalizedEmail) {
+        const userRecord = existingUser
+          ? existingUser
+          : await tx.user.create({
+              data: {
+                name: member.name,
+                email: normalizedEmail,
+                phone: member.phone,
+                passwordHash: hashPassword(tempPassword!),
+                mustChangePassword: true,
+                emailVerified: true,
+                isActive: true,
+              },
+              select: { id: true, email: true, name: true },
+            });
+
+        await tx.tenantMembership.create({
           data: {
+            userId: userRecord.id,
             tenantId,
             branchId,
-            name: member.name,
-            email: normalizedEmail,
-            phone: member.phone,
-            passwordHash: hashPassword(tempPassword),
             role: UserRole.MEMBER,
             shiftAccess:
               member.gender === Gender.FEMALE
                 ? "Morning Ladies"
                 : "Evening Gents",
-            mustChangePassword: true,
+            isActive: true,
             memberId: member.id,
             permissions: {
               selfCheckIn: true,
@@ -338,27 +377,38 @@ export async function POST(request: Request) {
               viewAnnouncements: true,
             },
           },
-          select: {
-            id: true,
-            email: true,
-            mustChangePassword: true,
-          },
         });
+
+        portalUser = {
+          id: userRecord.id,
+          email: userRecord.email,
+          mustChangePassword: !existingUser,
+        };
       }
 
       return { member, subscription, transactions, portalUser };
     });
 
     let emailDelivery = null;
-    if (result.portalUser && normalizedEmail && tempPassword) {
-      emailDelivery = await sendWelcomeEmail({
-        to: normalizedEmail,
-        recipientName: result.member.name,
-        gymName: branch.tenant.name,
-        branchName: branch.name,
-        temporaryPassword: tempPassword,
-        roleLabel: "Member Portal",
-      });
+    if (result.portalUser && normalizedEmail) {
+      if (existingUser) {
+        emailDelivery = await sendWorkspaceLinkedEmail({
+          to: normalizedEmail,
+          recipientName: result.member.name,
+          gymName: branch.tenant.name,
+          branchName: branch.name,
+          roleLabel: "Member Portal",
+        });
+      } else if (tempPassword) {
+        emailDelivery = await sendWelcomeEmail({
+          to: normalizedEmail,
+          recipientName: result.member.name,
+          gymName: branch.tenant.name,
+          branchName: branch.name,
+          temporaryPassword: tempPassword,
+          roleLabel: "Member Portal",
+        });
+      }
     }
 
     return NextResponse.json(

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
+import { FitOpsLogo } from "@/components/FitOpsLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Icon } from "@/components/ui/Icon";
 
@@ -37,35 +38,11 @@ export function PublicHeader({
       <div className="pointer-events-auto mx-auto flex max-w-6xl items-center justify-between rounded-full border border-outline-variant bg-surface/95 px-4 py-2 sm:px-6 sm:py-2.5 shadow-[0_8px_30px_rgb(15,23,42,0.06)] dark:shadow-[0_10px_30px_rgba(0,0,0,0.4)] backdrop-blur-xl transition-all">
         {/* Brand */}
         <Link href="/" className="group flex items-center gap-2.5 focus:outline-none">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-on-primary shadow-sm shadow-primary/30 transition-transform group-hover:scale-105">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <rect x="3" y="3" width="8" height="8" rx="2" fill="currentColor" />
-              <rect
-                x="13"
-                y="3"
-                width="8"
-                height="8"
-                rx="2"
-                fill="currentColor"
-                fillOpacity="0.45"
-              />
-              <rect
-                x="3"
-                y="13"
-                width="8"
-                height="8"
-                rx="2"
-                fill="currentColor"
-                fillOpacity="0.45"
-              />
-              <path
-                d="M13 17H21M17 13V21"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-              />
-            </svg>
-          </div>
+          <FitOpsLogo
+            size="lg"
+            rounded="full"
+            className="shadow-sm shadow-primary/20 transition-transform group-hover:scale-105"
+          />
           <div className="flex flex-col leading-none">
             <span className="text-base font-bold tracking-tight text-primary sm:text-lg">
               FIT<span className="text-on-surface">OPS</span>

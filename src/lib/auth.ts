@@ -73,10 +73,12 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<UserRole, PermissionsMap> = {
 
 export interface SessionPayload {
   sub: string;
+  membershipId?: string | null;
   tenantId: string;
   branchId: string | null;
   role: UserRole;
   memberId: string | null;
+  employeeId?: string | null;
   mustChangePassword: boolean;
   email: string;
   name: string;
@@ -84,6 +86,7 @@ export interface SessionPayload {
 
 export interface AuthenticatedUser {
   id: string;
+  membershipId: string;
   tenantId: string;
   branchId: string | null;
   name: string;
@@ -95,6 +98,23 @@ export interface AuthenticatedUser {
   mustChangePassword: boolean;
   isActive: boolean;
   memberId: string | null;
+  employeeId: string | null;
+}
+
+export interface MembershipSummary {
+  membershipId: string;
+  tenantId: string;
+  tenantName: string;
+  tenantSlug: string;
+  onboardingCompleted: boolean;
+  branchId: string | null;
+  branchName: string | null;
+  branchCode: string | null;
+  role: UserRole;
+  memberId: string | null;
+  memberCode: string | null;
+  employeeId: string | null;
+  employeeType: string | null;
 }
 
 export interface AuthContext {
@@ -145,10 +165,12 @@ export function generateTemporaryPassword(length = 12): string {
 
 export async function signSessionToken(payload: SessionPayload): Promise<string> {
   return new SignJWT({
+    membershipId: payload.membershipId ?? null,
     tenantId: payload.tenantId,
     branchId: payload.branchId,
     role: payload.role,
     memberId: payload.memberId,
+    employeeId: payload.employeeId ?? null,
     mustChangePassword: payload.mustChangePassword,
     email: payload.email,
     name: payload.name,
@@ -170,10 +192,14 @@ export async function verifySessionToken(
     }
     return {
       sub: payload.sub,
+      membershipId:
+        typeof payload.membershipId === "string" ? payload.membershipId : null,
       tenantId: payload.tenantId,
       branchId: typeof payload.branchId === "string" ? payload.branchId : null,
       role: payload.role as UserRole,
       memberId: typeof payload.memberId === "string" ? payload.memberId : null,
+      employeeId:
+        typeof payload.employeeId === "string" ? payload.employeeId : null,
       mustChangePassword: Boolean(payload.mustChangePassword),
       email: typeof payload.email === "string" ? payload.email : "",
       name: typeof payload.name === "string" ? payload.name : "",
@@ -245,6 +271,64 @@ async function extractSessionToken(): Promise<string | null> {
   return cookieStore.get(SESSION_COOKIE_NAME)?.value ?? null;
 }
 
+export async function listUserMemberships(
+  userId: string
+): Promise<MembershipSummary[]> {
+  const rows = await prisma.tenantMembership.findMany({
+    where: {
+      userId,
+      isActive: true,
+      tenant: { isActive: true },
+    },
+    orderBy: { createdAt: "asc" },
+    include: {
+      tenant: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          onboardingCompleted: true,
+        },
+      },
+      branch: {
+        select: {
+          id: true,
+          name: true,
+          code: true,
+        },
+      },
+      member: {
+        select: {
+          id: true,
+          memberCode: true,
+        },
+      },
+      employee: {
+        select: {
+          id: true,
+          employeeType: true,
+        },
+      },
+    },
+  });
+
+  return rows.map((m) => ({
+    membershipId: m.id,
+    tenantId: m.tenantId,
+    tenantName: m.tenant.name,
+    tenantSlug: m.tenant.slug,
+    onboardingCompleted: m.tenant.onboardingCompleted,
+    branchId: m.branchId,
+    branchName: m.branch?.name ?? null,
+    branchCode: m.branch?.code ?? null,
+    role: m.role,
+    memberId: m.memberId,
+    memberCode: m.member?.memberCode ?? null,
+    employeeId: m.employeeId,
+    employeeType: m.employee?.employeeType ?? null,
+  }));
+}
+
 export async function getSessionUser(): Promise<AuthenticatedUser | null> {
   const token = await extractSessionToken();
   if (!token) return null;
@@ -252,41 +336,71 @@ export async function getSessionUser(): Promise<AuthenticatedUser | null> {
   const claims = await verifySessionToken(token);
   if (!claims) return null;
 
-  const user = await prisma.user.findUnique({
-    where: { id: claims.sub },
-    select: {
-      id: true,
-      tenantId: true,
-      branchId: true,
-      name: true,
-      email: true,
-      phone: true,
-      role: true,
-      shiftAccess: true,
-      permissions: true,
-      mustChangePassword: true,
-      isActive: true,
-      memberId: true,
-    },
-  });
+  const membership = claims.membershipId
+    ? await prisma.tenantMembership.findUnique({
+        where: { id: claims.membershipId },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phone: true,
+              mustChangePassword: true,
+              isActive: true,
+            },
+          },
+          tenant: { select: { isActive: true } },
+        },
+      })
+    : await prisma.tenantMembership.findFirst({
+        where: {
+          userId: claims.sub,
+          tenantId: claims.tenantId,
+          role: claims.role,
+          isActive: true,
+        },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              phone: true,
+              mustChangePassword: true,
+              isActive: true,
+            },
+          },
+          tenant: { select: { isActive: true } },
+        },
+      });
 
-  if (!user || !user.isActive || user.tenantId !== claims.tenantId) {
+  if (
+    !membership ||
+    !membership.isActive ||
+    !membership.user.isActive ||
+    !membership.tenant.isActive ||
+    membership.userId !== claims.sub ||
+    membership.tenantId !== claims.tenantId
+  ) {
     return null;
   }
 
   return {
-    id: user.id,
-    tenantId: user.tenantId,
-    branchId: user.branchId,
-    name: user.name,
-    email: user.email,
-    phone: user.phone,
-    role: user.role,
-    shiftAccess: user.shiftAccess,
-    permissions: normalizePermissions(user.permissions, user.role),
-    mustChangePassword: user.mustChangePassword,
-    isActive: user.isActive,
-    memberId: user.memberId,
+    id: membership.user.id,
+    membershipId: membership.id,
+    tenantId: membership.tenantId,
+    branchId: membership.branchId,
+    name: membership.user.name,
+    email: membership.user.email,
+    phone: membership.user.phone,
+    role: membership.role,
+    shiftAccess: membership.shiftAccess,
+    permissions: normalizePermissions(membership.permissions, membership.role),
+    mustChangePassword: membership.user.mustChangePassword,
+    isActive: membership.isActive,
+    memberId: membership.memberId,
+    employeeId: membership.employeeId,
   };
 }
 

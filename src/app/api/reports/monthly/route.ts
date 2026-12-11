@@ -59,7 +59,15 @@ export async function GET(request: Request) {
       orderBy: { createdAt: "desc" },
       include: {
         createdBy: {
-          select: { id: true, name: true, role: true },
+          select: {
+            id: true,
+            name: true,
+            memberships: {
+              where: { tenantId },
+              select: { role: true },
+              take: 1,
+            },
+          },
         },
       },
     });
@@ -149,7 +157,14 @@ export async function GET(request: Request) {
           },
         },
       },
-      transactions: filteredTransactions,
+      transactions: filteredTransactions.map((t) => ({
+        ...t,
+        createdBy: {
+          id: t.createdBy.id,
+          name: t.createdBy.name,
+          role: t.createdBy.memberships[0]?.role ?? "STAFF",
+        },
+      })),
     });
   } catch (error) {
     return handleApiError(error);

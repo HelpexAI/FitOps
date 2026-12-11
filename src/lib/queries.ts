@@ -22,6 +22,10 @@ export const queryKeys = {
     ["reports", "monthly", params] as const,
   attendanceFeed: ["attendance", "feed"] as const,
   staff: ["staff"] as const,
+  employees: ["employees"] as const,
+  trainers: ["employees", "TRAINER"] as const,
+  salariesRoot: ["employees", "salaries"] as const,
+  salariesByMonth: (month: string) => ["employees", "salaries", month] as const,
   branchSettings: ["branch", "settings"] as const,
   announcements: ["announcements"] as const,
 };
@@ -32,7 +36,10 @@ export interface MemberSummary {
   name: string;
   phone: string;
   email: string | null;
+  emergencyPhone?: string | null;
   gender: "MALE" | "FEMALE";
+  assignedTrainer?: string | null;
+  notes?: string | null;
   regFeePaid: boolean;
   status: "ACTIVE" | "EXPIRING_SOON" | "EXPIRED" | "SUSPENDED" | "INACTIVE";
   pendingBalance: number;
@@ -168,6 +175,13 @@ export function useInvalidateFitOpsCache() {
     },
     invalidateStaff: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.staff });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.employees });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.salariesRoot });
+    },
+    invalidateSalaries: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.salariesRoot });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.expensesRoot });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.reportsRoot });
     },
     invalidateBranchAndNotices: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.branchSettings });

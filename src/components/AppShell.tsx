@@ -3,12 +3,14 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CommandSearch } from "@/components/CommandSearch";
+import { FitOpsLogo } from "@/components/FitOpsLogo";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Spinner } from "@/components/ui/Skeleton";
 import { Kbd, StatusPill, Tag } from "@/components/ui/StatusPill";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { getInitials } from "@/lib/client-api";
+import { apiFetch, getInitials } from "@/lib/client-api";
 import { useLogoutMutation } from "@/lib/queries";
 import { evaluateBranchShift } from "@/lib/shift";
 import type { AuthMeResponse } from "@/lib/useAuthSession";
@@ -44,7 +46,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: "ADMINISTRATION",
     items: [
-      { href: "/staff", label: "Staff", icon: "badge", permission: "manageStaff" },
+      { href: "/employees", label: "Employees", icon: "badge", permission: "manageStaff" },
       { href: "/attendance", label: "Attendance", icon: "qr", permission: "markAttendance" },
       { href: "/settings", label: "Settings", icon: "settings" },
     ],
@@ -70,8 +72,8 @@ function getBreadcrumbMeta(pathname: string): { section: string; page: string } 
   if (pathname.startsWith("/reports")) {
     return { section: "Finance", page: "Reports" };
   }
-  if (pathname.startsWith("/staff")) {
-    return { section: "Administration", page: "Staff" };
+  if (pathname.startsWith("/employees") || pathname.startsWith("/staff")) {
+    return { section: "Administration", page: "Employees" };
   }
   if (pathname.startsWith("/attendance")) {
     return { section: "Administration", page: "Attendance" };
@@ -90,11 +92,26 @@ interface AppShellProps {
 export function AppShell({ session, children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const logoutMutation = useLogoutMutation();
 
+  const switchMutation = useMutation({
+    mutationFn: (membershipId: string) =>
+      apiFetch<{ redirectTo: string }>("/api/auth/switch-workspace", {
+        method: "POST",
+        body: JSON.stringify({ membershipId }),
+      }),
+    onSuccess: (res) => {
+      queryClient.clear();
+      router.replace(res.redirectTo);
+      router.refresh();
+    },
+  });
+
   const { user, tenant, branch } = session;
+  const memberships = session.memberships ?? [];
   const crumbs = getBreadcrumbMeta(pathname);
 
   const visibleGroups = useMemo(() => {
@@ -270,25 +287,7 @@ export function AppShell({ session, children }: AppShellProps) {
       <aside className="hidden lg:flex w-[248px] shrink-0 bg-sidebar text-on-sidebar h-screen overflow-hidden flex-col justify-between border-r border-outline-variant">
         <div className="pt-4 px-4 pb-3 flex flex-col gap-3.5">
           <Link href="/" className="flex items-center gap-2.5 min-w-0 px-1">
-            <div className="w-8 h-8 rounded-md bg-primary flex items-center justify-center shrink-0">
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                aria-hidden="true"
-              >
-                <rect x="3" y="3" width="8" height="8" rx="2" fill="#FFFFFF" />
-                <rect x="13" y="3" width="8" height="8" rx="2" fill="#E8EEFC" />
-                <rect x="3" y="13" width="8" height="8" rx="2" fill="#E8EEFC" />
-                <path
-                  d="M13 17H21M17 13V21"
-                  stroke="#FFFFFF"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </div>
+            <FitOpsLogo size="md" rounded="md" />
             <span className="text-[15px] font-semibold tracking-tight text-on-sidebar truncate">
               {tenant?.name ?? "FitOps"}
             </span>
@@ -300,6 +299,30 @@ export function AppShell({ session, children }: AppShellProps) {
             </span>
             <Tag>{branch?.code ?? "HQ"}</Tag>
           </div>
+
+          {memberships.length > 1 && (
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="desktop-gym-switcher"
+                className="px-1 text-[10px] font-semibold uppercase tracking-wider text-sidebar-muted"
+              >
+                Switch Gym / Portal
+              </label>
+              <select
+                id="desktop-gym-switcher"
+                value={user.membershipId}
+                disabled={switchMutation.isPending}
+                onChange={(e) => switchMutation.mutate(e.target.value)}
+                className="h-8 w-full rounded-md border border-outline-variant bg-surface px-2 text-[12px] font-medium text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/20"
+              >
+                {memberships.map((m) => (
+                  <option key={m.membershipId} value={m.membershipId}>
+                    {m.tenantName} ({m.role === "MEMBER" ? "Member Portal" : m.employeeType ?? m.role})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {renderNavGroups()}
         </div>
@@ -323,25 +346,7 @@ export function AppShell({ session, children }: AppShellProps) {
               <Icon name={mobileNavOpen ? "close" : "menu"} className="h-4 w-4" />
             </button>
             <Link href="/" className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 rounded-md bg-primary flex items-center justify-center shrink-0">
-                <svg
-                  width="15"
-                  height="15"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <rect x="3" y="3" width="8" height="8" rx="2" fill="#FFFFFF" />
-                  <rect x="13" y="3" width="8" height="8" rx="2" fill="#E8EEFC" />
-                  <rect x="3" y="13" width="8" height="8" rx="2" fill="#E8EEFC" />
-                  <path
-                    d="M13 17H21M17 13V21"
-                    stroke="#FFFFFF"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </div>
+              <FitOpsLogo size="sm" rounded="md" />
               <span className="text-[14px] font-semibold text-on-sidebar truncate">
                 {crumbs.page}
               </span>
@@ -391,6 +396,24 @@ export function AppShell({ session, children }: AppShellProps) {
                 </span>
                 <Tag>{branch?.code ?? "HQ"}</Tag>
               </div>
+              {memberships.length > 1 && (
+                <select
+                  aria-label="Switch Gym or Portal"
+                  value={user.membershipId}
+                  disabled={switchMutation.isPending}
+                  onChange={(e) => {
+                    setMobileNavOpen(false);
+                    switchMutation.mutate(e.target.value);
+                  }}
+                  className="h-8 w-full rounded-md border border-outline-variant bg-surface px-2 text-[12px] font-medium text-on-surface"
+                >
+                  {memberships.map((m) => (
+                    <option key={m.membershipId} value={m.membershipId}>
+                      {m.tenantName} ({m.role === "MEMBER" ? "Member Portal" : m.employeeType ?? m.role})
+                    </option>
+                  ))}
+                </select>
+              )}
               {renderNavGroups(() => setMobileNavOpen(false))}
             </div>
             <div className="pt-3 border-t border-outline-variant">

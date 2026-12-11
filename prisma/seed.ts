@@ -5,6 +5,7 @@ import {
   AnnouncementAudience,
   AttendanceSource,
   AttendanceStatus,
+  EmployeeType,
   ExpenseCategory,
   Gender,
   MemberStatus,
@@ -57,7 +58,8 @@ async function main() {
     await prisma.walkInEntry.deleteMany({ where: { tenantId: existingTenant.id } });
     await prisma.subscription.deleteMany({ where: { tenantId: existingTenant.id } });
     await prisma.announcement.deleteMany({ where: { tenantId: existingTenant.id } });
-    await prisma.user.deleteMany({ where: { tenantId: existingTenant.id } });
+    await prisma.tenantMembership.deleteMany({ where: { tenantId: existingTenant.id } });
+    await prisma.employee.deleteMany({ where: { tenantId: existingTenant.id } });
     await prisma.member.deleteMany({ where: { tenantId: existingTenant.id } });
     await prisma.branch.deleteMany({ where: { tenantId: existingTenant.id } });
     await prisma.tenant.delete({ where: { id: existingTenant.id } });
@@ -117,18 +119,25 @@ async function main() {
 
   const defaultPassHash = hashPassword("FitOps@2026");
 
-  // 3. Staff Users across 4 roles (OWNER, MANAGER, RECEPTIONIST, TRAINER)
-  const owner = await prisma.user.create({
-    data: {
-      tenantId: tenant.id,
-      branchId: branch.id,
+  // 3. Staff Users & Employees across 4 roles (OWNER, MANAGER, RECEPTIONIST, TRAINER)
+  const owner = await prisma.user.upsert({
+    where: { email: "arslan@ironpulse.pk" },
+    update: { name: "Muhammad Arslan", phone: "0300-1234567" },
+    create: {
       name: "Muhammad Arslan",
       email: "arslan@ironpulse.pk",
       phone: "0300-1234567",
       passwordHash: defaultPassHash,
+      mustChangePassword: false,
+    },
+  });
+  await prisma.tenantMembership.create({
+    data: {
+      userId: owner.id,
+      tenantId: tenant.id,
+      branchId: branch.id,
       role: UserRole.OWNER,
       shiftAccess: "All Branches",
-      mustChangePassword: false,
       permissions: {
         registerMembers: true,
         markAttendance: true,
@@ -143,17 +152,36 @@ async function main() {
     },
   });
 
-  const manager = await prisma.user.create({
+  const manager = await prisma.user.upsert({
+    where: { email: "zainab.manager@ironpulse.pk" },
+    update: { name: "Zainab Tariq", phone: "0321-5510293" },
+    create: {
+      name: "Zainab Tariq",
+      email: "zainab.manager@ironpulse.pk",
+      phone: "0321-5510293",
+      passwordHash: defaultPassHash,
+      mustChangePassword: false,
+    },
+  });
+  const managerEmp = await prisma.employee.create({
     data: {
       tenantId: tenant.id,
       branchId: branch.id,
       name: "Zainab Tariq",
       email: "zainab.manager@ironpulse.pk",
       phone: "0321-5510293",
-      passwordHash: defaultPassHash,
+      employeeType: EmployeeType.MANAGER,
+      shiftAccess: "All Shifts",
+    },
+  });
+  await prisma.tenantMembership.create({
+    data: {
+      userId: manager.id,
+      tenantId: tenant.id,
+      branchId: branch.id,
       role: UserRole.MANAGER,
       shiftAccess: "All Shifts",
-      mustChangePassword: false,
+      employeeId: managerEmp.id,
       permissions: {
         registerMembers: true,
         markAttendance: true,
@@ -168,17 +196,36 @@ async function main() {
     },
   });
 
-  const receptionistGents = await prisma.user.create({
+  const receptionistGents = await prisma.user.upsert({
+    where: { email: "ali.reception@ironpulse.pk" },
+    update: { name: "Ali Raza", phone: "0333-8829104" },
+    create: {
+      name: "Ali Raza",
+      email: "ali.reception@ironpulse.pk",
+      phone: "0333-8829104",
+      passwordHash: defaultPassHash,
+      mustChangePassword: false,
+    },
+  });
+  const recGentsEmp = await prisma.employee.create({
     data: {
       tenantId: tenant.id,
       branchId: branch.id,
       name: "Ali Raza",
       email: "ali.reception@ironpulse.pk",
       phone: "0333-8829104",
-      passwordHash: defaultPassHash,
+      employeeType: EmployeeType.RECEPTIONIST,
+      shiftAccess: "Evening Gents",
+    },
+  });
+  await prisma.tenantMembership.create({
+    data: {
+      userId: receptionistGents.id,
+      tenantId: tenant.id,
+      branchId: branch.id,
       role: UserRole.RECEPTIONIST,
       shiftAccess: "Evening Gents",
-      mustChangePassword: false,
+      employeeId: recGentsEmp.id,
       permissions: {
         registerMembers: true,
         markAttendance: true,
@@ -193,17 +240,36 @@ async function main() {
     },
   });
 
-  const receptionistLadies = await prisma.user.create({
+  const receptionistLadies = await prisma.user.upsert({
+    where: { email: "sara.ladies@ironpulse.pk" },
+    update: { name: "Sara Khan", phone: "0345-7740192" },
+    create: {
+      name: "Sara Khan",
+      email: "sara.ladies@ironpulse.pk",
+      phone: "0345-7740192",
+      passwordHash: defaultPassHash,
+      mustChangePassword: false,
+    },
+  });
+  const recLadiesEmp = await prisma.employee.create({
     data: {
       tenantId: tenant.id,
       branchId: branch.id,
       name: "Sara Khan",
       email: "sara.ladies@ironpulse.pk",
       phone: "0345-7740192",
-      passwordHash: defaultPassHash,
+      employeeType: EmployeeType.RECEPTIONIST,
+      shiftAccess: "Morning Ladies",
+    },
+  });
+  await prisma.tenantMembership.create({
+    data: {
+      userId: receptionistLadies.id,
+      tenantId: tenant.id,
+      branchId: branch.id,
       role: UserRole.RECEPTIONIST,
       shiftAccess: "Morning Ladies",
-      mustChangePassword: false,
+      employeeId: recLadiesEmp.id,
       permissions: {
         registerMembers: true,
         markAttendance: true,
@@ -218,17 +284,36 @@ async function main() {
     },
   });
 
-  const trainer = await prisma.user.create({
+  const trainer = await prisma.user.upsert({
+    where: { email: "kamran.pt@ironpulse.pk" },
+    update: { name: "Coach Kamran", phone: "0312-4098123" },
+    create: {
+      name: "Coach Kamran",
+      email: "kamran.pt@ironpulse.pk",
+      phone: "0312-4098123",
+      passwordHash: defaultPassHash,
+      mustChangePassword: false,
+    },
+  });
+  const trainerEmp = await prisma.employee.create({
     data: {
       tenantId: tenant.id,
       branchId: branch.id,
       name: "Coach Kamran",
       email: "kamran.pt@ironpulse.pk",
       phone: "0312-4098123",
-      passwordHash: defaultPassHash,
+      employeeType: EmployeeType.TRAINER,
+      shiftAccess: "Attendance Only",
+    },
+  });
+  await prisma.tenantMembership.create({
+    data: {
+      userId: trainer.id,
+      tenantId: tenant.id,
+      branchId: branch.id,
       role: UserRole.TRAINER,
       shiftAccess: "Attendance Only",
-      mustChangePassword: false,
+      employeeId: trainerEmp.id,
       permissions: {
         registerMembers: false,
         markAttendance: true,
@@ -791,17 +876,24 @@ async function main() {
     }
 
     if (m.createPortalUser && m.email) {
-      await prisma.user.create({
-        data: {
-          tenantId: tenant.id,
-          branchId: branch.id,
+      const portalUser = await prisma.user.upsert({
+        where: { email: m.email },
+        update: { name: m.name, phone: m.phone },
+        create: {
           name: m.name,
           email: m.email,
           phone: m.phone,
           passwordHash: defaultPassHash,
+          mustChangePassword: Boolean(m.mustChangePassword),
+        },
+      });
+      await prisma.tenantMembership.create({
+        data: {
+          userId: portalUser.id,
+          tenantId: tenant.id,
+          branchId: branch.id,
           role: UserRole.MEMBER,
           shiftAccess: m.gender === Gender.FEMALE ? "Morning Ladies" : "Evening Gents",
-          mustChangePassword: Boolean(m.mustChangePassword),
           memberId: member.id,
           permissions: {
             selfCheckIn: true,

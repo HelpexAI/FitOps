@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button, buttonVariants } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
@@ -13,14 +13,10 @@ import { SkeletonBlock } from "@/components/ui/Skeleton";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { ApiError, apiFetch, formatPKR, formatShortDate } from "@/lib/client-api";
 import { resolveBranchPackages } from "@/lib/packages";
-import { useBranchSettingsQuery, useInvalidateFitOpsCache } from "@/lib/queries";
+import { queryKeys, useBranchSettingsQuery, useInvalidateFitOpsCache } from "@/lib/queries";
 import { useAuthSession } from "@/lib/useAuthSession";
 
-const TRAINER_OPTIONS = [
-  { value: "", label: "None / Self-Workout" },
-  { value: "Coach Kamran", label: "Coach Kamran" },
-  { value: "Coach Sara", label: "Coach Sara" },
-];
+const DEFAULT_TRAINER_OPTION = { value: "", label: "None / Self-Workout" };
 
 type PayMethod = "CASH" | "RAAST" | "EASYPAISA";
 
@@ -29,6 +25,14 @@ function RegisterMemberInner() {
   const searchParams = useSearchParams();
   const { data: session } = useAuthSession({ requireStaff: true });
   const branchQuery = useBranchSettingsQuery(Boolean(session));
+  const trainersQuery = useQuery<{
+    employees: Array<{ id: string; name: string; shiftAccess: string | null }>;
+  }>({
+    queryKey: queryKeys.trainers,
+    queryFn: () => apiFetch("/api/employees?type=TRAINER&activeOnly=true"),
+    enabled: Boolean(session),
+    retry: false,
+  });
   const cache = useInvalidateFitOpsCache();
 
   const [name, setName] = useState(() => searchParams.get("name") ?? "");
@@ -40,7 +44,7 @@ function RegisterMemberInner() {
   const [emergencyPhone, setEmergencyPhone] = useState("");
   const [assignedTrainer, setAssignedTrainer] = useState("");
 
-  const [createPortalAccount, setCreatePortalAccount] = useState(true);
+  const [createPortalAccount, setCreatePortalAccount] = useState(false);
   const [email, setEmail] = useState("");
 
   const [selectedPkgId, setSelectedPkgId] = useState<string | null>(null);
@@ -64,6 +68,18 @@ function RegisterMemberInner() {
     }, 0);
     return () => clearTimeout(timer);
   }, []);
+
+  const trainerOptions = useMemo(() => {
+    const list = trainersQuery.data?.employees ?? [];
+    return [
+      DEFAULT_TRAINER_OPTION,
+      ...list.map((t) => ({
+        value: t.name,
+        label: t.name,
+        hint: t.shiftAccess ?? "Trainer",
+      })),
+    ];
+  }, [trainersQuery.data?.employees]);
 
   const packages = useMemo(
     () =>
@@ -314,16 +330,26 @@ function RegisterMemberInner() {
                   id="m-trainer"
                   value={assignedTrainer}
                   onValueChange={setAssignedTrainer}
-                  options={TRAINER_OPTIONS}
+                  options={trainerOptions}
                   searchable={false}
                   className="w-full"
+                />
+              </FormField>
+
+              <FormField label="Email Address (Optional)" htmlFor="m-email-opt">
+                <Input
+                  id="m-email-opt"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="bilal.ahmed@email.com"
                 />
               </FormField>
 
               <FormField
                 label="Emergency Contact Number"
                 htmlFor="m-emerg"
-                className="sm:col-span-2 max-w-sm"
+                className="max-w-sm"
               >
                 <Input
                   id="m-emerg"
@@ -351,7 +377,8 @@ function RegisterMemberInner() {
                   Create Member Login Account &amp; Send Password via Email
                 </span>
                 <span className="text-[12px] text-on-surface-variant">
-                  Allows member to log in, check expiry, view receipts, and self-mark attendance.
+                  Disabled by default. Allows member to log in, check expiry, view receipts,
+                  and self-mark attendance (same email can link to multiple gyms).
                 </span>
               </div>
             </label>

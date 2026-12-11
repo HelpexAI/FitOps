@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { Icon } from "@/components/ui/Icon";
 import { FormErrorBanner, FormField, Input } from "@/components/ui/Input";
 import { StatusPill } from "@/components/ui/StatusPill";
+import { FitOpsLogo } from "@/components/FitOpsLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ApiError, apiFetch } from "@/lib/client-api";
 import type { SuperAdminInfo } from "@/components/SuperAdminShell";
@@ -88,19 +89,7 @@ export default function SuperAdminLoginPage() {
       >
         <header className="flex items-center justify-between gap-2">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-md bg-primary flex items-center justify-center shrink-0">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <rect x="3" y="3" width="8" height="8" rx="2" fill="#FFFFFF" />
-                <rect x="13" y="3" width="8" height="8" rx="2" fill="#E8EEFC" />
-                <rect x="3" y="13" width="8" height="8" rx="2" fill="#E8EEFC" />
-                <path
-                  d="M13 17H21M17 13V21"
-                  stroke="#FFFFFF"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </div>
+            <FitOpsLogo size="md" rounded="md" />
             <span className="text-[16px] font-semibold tracking-tight text-on-sidebar">
               FitOps Admin
             </span>

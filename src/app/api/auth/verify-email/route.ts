@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { VerificationPurpose } from "@/app/generated/prisma/client";
+import { UserRole, VerificationPurpose } from "@/app/generated/prisma/client";
 import { setSessionCookie, signSessionToken } from "@/lib/auth";
 import { handleApiError, parseJsonBody } from "@/lib/api-utils";
 import { isEmailConfigured } from "@/lib/email";
@@ -23,11 +23,19 @@ export async function POST(request: Request) {
     const user = await prisma.user.findUnique({
       where: { email },
       include: {
-        tenant: { select: { id: true, onboardingCompleted: true, isActive: true } },
+        memberships: {
+          where: { isActive: true, tenant: { isActive: true } },
+          orderBy: { createdAt: "desc" },
+          include: {
+            tenant: {
+              select: { id: true, onboardingCompleted: true, isActive: true },
+            },
+          },
+        },
       },
     });
 
-    if (!user || !user.isActive || !user.tenant.isActive) {
+    if (!user || !user.isActive || user.memberships.length === 0) {
       return NextResponse.json(
         { error: "No active account found for this email." },
         { status: 404 }
@@ -58,33 +66,39 @@ export async function POST(request: Request) {
       });
     }
 
+    const active =
+      user.memberships.find((m) => m.role === UserRole.OWNER) ??
+      user.memberships[0];
+
     const token = await signSessionToken({
       sub: user.id,
-      tenantId: user.tenantId,
-      branchId: user.branchId,
-      role: user.role,
-      memberId: user.memberId,
+      membershipId: active.id,
+      tenantId: active.tenantId,
+      branchId: active.branchId,
+      role: active.role,
+      memberId: active.memberId,
+      employeeId: active.employeeId,
       mustChangePassword: user.mustChangePassword,
       email: user.email,
       name: user.name,
     });
 
     const redirectTo =
-      user.role === "MEMBER"
+      active.role === UserRole.MEMBER
         ? "/portal"
-        : user.tenant.onboardingCompleted
+        : active.tenant.onboardingCompleted
           ? "/dashboard"
           : "/onboarding";
 
     const response = NextResponse.json({
       verified: true,
-      onboardingCompleted: user.tenant.onboardingCompleted,
+      onboardingCompleted: active.tenant.onboardingCompleted,
       redirectTo,
       user: {
         id: user.id,
         name: user.name,
         email: user.email,
-        role: user.role,
+        role: active.role,
       },
     });
 

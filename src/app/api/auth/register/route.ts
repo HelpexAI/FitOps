@@ -7,6 +7,7 @@ import {
   ROLE_DEFAULT_PERMISSIONS,
   setSessionCookie,
   signSessionToken,
+  verifyPassword,
 } from "@/lib/auth";
 import { handleApiError, parseJsonBody } from "@/lib/api-utils";
 import { isEmailConfigured, sendOtpEmail } from "@/lib/email";
@@ -44,12 +45,28 @@ export async function POST(request: Request) {
 
     const existingUser = await prisma.user.findUnique({
       where: { email },
-      select: { id: true },
+      include: {
+        memberships: {
+          select: { id: true, role: true },
+        },
+      },
     });
 
-    if (existingUser) {
+    // Keep email unique ONLY for Gym Owners: reject if this email already owns a gym
+    if (existingUser?.memberships.some((m) => m.role === UserRole.OWNER)) {
       return NextResponse.json(
-        { error: "An account with this email already exists." },
+        { error: "A Gym Owner account with this email already exists." },
+        { status: 409 }
+      );
+    }
+
+    // If the email already exists as a Member or Employee, verify their existing password before linking an Owner workspace
+    if (existingUser && !verifyPassword(password, existingUser.passwordHash)) {
+      return NextResponse.json(
+        {
+          error:
+            "This email is already used for a Member or Employee login. Enter your existing FitOps password to register a Gym Owner workspace with this email.",
+        },
         { status: 409 }
       );
     }
@@ -69,7 +86,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const emailRequired = isEmailConfigured();
+    const emailRequired = isEmailConfigured() && !existingUser?.emailVerified;
     const slug = `${buildSlugBase(resolvedGymName)}-${randomInt(1000, 9999)}`;
 
     const created = await prisma.$transaction(async (tx) => {
@@ -122,24 +139,41 @@ export async function POST(request: Request) {
         },
       });
 
-      const user = await tx.user.create({
+      const user = existingUser
+        ? await tx.user.update({
+            where: { id: existingUser.id },
+            data: {
+              mustChangePassword: false,
+              ...(body.data.phone?.trim()
+                ? { phone: body.data.phone.trim() }
+                : {}),
+            },
+          })
+        : await tx.user.create({
+            data: {
+              name: ownerName,
+              email,
+              phone: body.data.phone?.trim() || null,
+              passwordHash: hashPassword(password),
+              mustChangePassword: false,
+              emailVerified: !emailRequired,
+              isActive: true,
+            },
+          });
+
+      const membership = await tx.tenantMembership.create({
         data: {
+          userId: user.id,
           tenantId: tenant.id,
           branchId: branch.id,
-          name: ownerName,
-          email,
-          phone: body.data.phone?.trim() || null,
-          passwordHash: hashPassword(password),
           role: UserRole.OWNER,
           shiftAccess: "All Branches",
           permissions: ROLE_DEFAULT_PERMISSIONS.OWNER,
-          mustChangePassword: false,
-          emailVerified: !emailRequired,
           isActive: true,
         },
       });
 
-      return { tenant, branch, user };
+      return { tenant, branch, user, membership };
     });
 
     if (emailRequired) {
@@ -168,10 +202,12 @@ export async function POST(request: Request) {
 
     const token = await signSessionToken({
       sub: created.user.id,
+      membershipId: created.membership.id,
       tenantId: created.tenant.id,
       branchId: created.branch.id,
-      role: created.user.role,
+      role: UserRole.OWNER,
       memberId: null,
+      employeeId: null,
       mustChangePassword: false,
       email: created.user.email,
       name: created.user.name,
@@ -186,7 +222,7 @@ export async function POST(request: Request) {
           id: created.user.id,
           name: created.user.name,
           email: created.user.email,
-          role: created.user.role,
+          role: UserRole.OWNER,
         },
       },
       { status: 201 }

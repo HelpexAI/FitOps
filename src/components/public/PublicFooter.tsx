@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import { FitOpsLogo } from "@/components/FitOpsLogo";
 import { Icon } from "@/components/ui/Icon";
 
 export function PublicFooter() {
@@ -14,41 +15,11 @@ export function PublicFooter() {
           <div className="lg:col-span-4 flex flex-col justify-between">
             <div>
               <Link href="/" className="inline-flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-on-primary shadow-sm shadow-primary/25">
-                  <svg
-                    width="17"
-                    height="17"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <rect x="3" y="3" width="8" height="8" rx="2" fill="currentColor" />
-                    <rect
-                      x="13"
-                      y="3"
-                      width="8"
-                      height="8"
-                      rx="2"
-                      fill="currentColor"
-                      fillOpacity="0.45"
-                    />
-                    <rect
-                      x="3"
-                      y="13"
-                      width="8"
-                      height="8"
-                      rx="2"
-                      fill="currentColor"
-                      fillOpacity="0.45"
-                    />
-                    <path
-                      d="M13 17H21M17 13V21"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                </div>
+                <FitOpsLogo
+                  size="lg"
+                  rounded="full"
+                  className="shadow-sm shadow-primary/20"
+                />
                 <div className="flex flex-col leading-none">
                   <span className="text-base font-bold tracking-tight text-primary">
                     FIT<span className="text-on-surface">OPS</span>

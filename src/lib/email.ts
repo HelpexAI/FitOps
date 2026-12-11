@@ -6,7 +6,7 @@ export interface WelcomeEmailInput {
   gymName: string;
   branchName: string;
   temporaryPassword: string;
-  roleLabel: "Member Portal" | "Staff Account";
+  roleLabel: "Member Portal" | "Staff Account" | "Employee Account";
 }
 
 export interface OtpEmailInput {
@@ -58,7 +58,8 @@ export async function sendTransactionalEmail(input: {
         const data = (await res.json()) as { id?: string };
         return { sent: true, transport: "resend", messageId: data.id };
       }
-      console.warn("[FitOps Email] Resend returned non-OK status:", res.status);
+      const errText = await res.text().catch(() => "");
+      console.warn("[FitOps Email] Resend returned non-OK status:", res.status, errText);
     } catch (err) {
       console.warn("[FitOps Email] Resend request failed:", err);
     }
@@ -141,6 +142,30 @@ export async function sendOtpEmail(
     "This code expires in 15 minutes. If you did not request this, you can safely ignore this message.",
     "",
     "— FitOps Support",
+  ].join("\n");
+
+  return sendTransactionalEmail({
+    to: input.to,
+    subject,
+    text,
+  });
+}
+
+export async function sendWorkspaceLinkedEmail(input: {
+  to: string;
+  recipientName: string;
+  gymName: string;
+  branchName: string;
+  roleLabel: "Member Portal" | "Employee Account";
+}): Promise<EmailDeliveryResult> {
+  const subject = `${input.gymName} — Added to Your FitOps Account`;
+  const text = [
+    `Assalam-o-Alaikum ${input.recipientName},`,
+    "",
+    `Your ${input.roleLabel} for ${input.gymName} (${input.branchName}) has been linked to your existing FitOps account.`,
+    `Sign in with your email (${input.to}) and existing password, then select ${input.gymName} from the gym switcher.`,
+    "",
+    `— ${input.gymName} Front Desk`,
   ].join("\n");
 
   return sendTransactionalEmail({

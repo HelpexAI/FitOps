@@ -74,11 +74,32 @@ export async function GET(request: Request) {
       where,
       orderBy: [{ isPinned: "desc" }, { createdAt: "desc" }],
       include: {
-        createdBy: { select: { id: true, name: true, role: true } },
+        createdBy: {
+          select: {
+            id: true,
+            name: true,
+            memberships: {
+              where: { tenantId },
+              select: { role: true },
+              take: 1,
+            },
+          },
+        },
       },
     });
 
-    return NextResponse.json({ announcements });
+    return NextResponse.json({
+      announcements: announcements.map((a) => ({
+        ...a,
+        createdBy: a.createdBy
+          ? {
+              id: a.createdBy.id,
+              name: a.createdBy.name,
+              role: a.createdBy.memberships[0]?.role ?? "STAFF",
+            }
+          : null,
+      })),
+    });
   } catch (error) {
     return handleApiError(error);
   }
@@ -109,11 +130,35 @@ export async function POST(request: Request) {
         createdById: user.id,
       },
       include: {
-        createdBy: { select: { id: true, name: true, role: true } },
+        createdBy: {
+          select: {
+            id: true,
+            name: true,
+            memberships: {
+              where: { tenantId },
+              select: { role: true },
+              take: 1,
+            },
+          },
+        },
       },
     });
 
-    return NextResponse.json({ announcement }, { status: 201 });
+    return NextResponse.json(
+      {
+        announcement: {
+          ...announcement,
+          createdBy: announcement.createdBy
+            ? {
+                id: announcement.createdBy.id,
+                name: announcement.createdBy.name,
+                role: announcement.createdBy.memberships[0]?.role ?? "STAFF",
+              }
+            : null,
+        },
+      },
+      { status: 201 }
+    );
   } catch (error) {
     return handleApiError(error);
   }
@@ -156,11 +201,32 @@ export async function PATCH(request: Request) {
         ...(data.expiresAt !== undefined ? { expiresAt: data.expiresAt } : {}),
       },
       include: {
-        createdBy: { select: { id: true, name: true, role: true } },
+        createdBy: {
+          select: {
+            id: true,
+            name: true,
+            memberships: {
+              where: { tenantId },
+              select: { role: true },
+              take: 1,
+            },
+          },
+        },
       },
     });
 
-    return NextResponse.json({ announcement });
+    return NextResponse.json({
+      announcement: {
+        ...announcement,
+        createdBy: announcement.createdBy
+          ? {
+              id: announcement.createdBy.id,
+              name: announcement.createdBy.name,
+              role: announcement.createdBy.memberships[0]?.role ?? "STAFF",
+            }
+          : null,
+      },
+    });
   } catch (error) {
     return handleApiError(error);
   }

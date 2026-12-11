@@ -68,7 +68,17 @@ export async function GET(request: Request) {
         orderBy: { visitedAt: "desc" },
         take: 100,
         include: {
-          loggedBy: { select: { id: true, name: true, role: true } },
+          loggedBy: {
+            select: {
+              id: true,
+              name: true,
+              memberships: {
+                where: { tenantId },
+                select: { role: true },
+                take: 1,
+              },
+            },
+          },
         },
       }),
       prisma.walkInEntry.aggregate({
@@ -79,7 +89,16 @@ export async function GET(request: Request) {
     ]);
 
     return NextResponse.json({
-      walkIns: entries,
+      walkIns: entries.map((w) => ({
+        ...w,
+        loggedBy: w.loggedBy
+          ? {
+              id: w.loggedBy.id,
+              name: w.loggedBy.name,
+              role: w.loggedBy.memberships[0]?.role ?? "STAFF",
+            }
+          : null,
+      })),
       summary: {
         count: summary._count.id,
         totalCollected: summary._sum.feeAmount ?? 0,

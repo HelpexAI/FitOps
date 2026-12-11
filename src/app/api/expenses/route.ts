@@ -73,7 +73,17 @@ export async function GET(request: Request) {
         orderBy: { expenseDate: "desc" },
         take: 200,
         include: {
-          loggedBy: { select: { id: true, name: true, role: true } },
+          loggedBy: {
+            select: {
+              id: true,
+              name: true,
+              memberships: {
+                where: { tenantId },
+                select: { role: true },
+                take: 1,
+              },
+            },
+          },
         },
       }),
       prisma.expense.groupBy({
@@ -90,7 +100,14 @@ export async function GET(request: Request) {
     ]);
 
     return NextResponse.json({
-      expenses,
+      expenses: expenses.map((e) => ({
+        ...e,
+        loggedBy: {
+          id: e.loggedBy.id,
+          name: e.loggedBy.name,
+          role: e.loggedBy.memberships[0]?.role ?? "STAFF",
+        },
+      })),
       summary: {
         totalAmount: totals._sum.amount ?? 0,
         count: totals._count.id,

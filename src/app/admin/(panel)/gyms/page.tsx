@@ -69,6 +69,9 @@ export default function SuperAdminGymsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
+  const [deletingGym, setDeletingGym] = useState<AdminGymRow | null>(null);
+  const [deleteConfirmName, setDeleteConfirmName] = useState("");
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const trimmedSearch = search.trim();
 
@@ -119,6 +122,45 @@ export default function SuperAdminGymsPage() {
       setFormError(msg);
     },
   });
+
+  const deleteGymMutation = useMutation({
+    meta: {
+      pendingTitle: "Removing Gym Permanently...",
+      pendingMessage: "Deleting all branches, members, employees, and ledger records.",
+    },
+    mutationFn: (id: string) =>
+      apiFetch<{ deleted: boolean; id: string; name: string; deletedOrphanUsers: number }>(
+        "/api/admin/gyms",
+        {
+          method: "DELETE",
+          body: JSON.stringify({ id }),
+        }
+      ),
+    onSuccess: (res) => {
+      void queryClient.invalidateQueries({ queryKey: ["admin", "gyms"] });
+      void queryClient.invalidateQueries({ queryKey: ["admin"] });
+      setDeletingGym(null);
+      setEditingGym(null);
+      setDeleteConfirmName("");
+      setDeleteError(null);
+      setBannerMessage(
+        `Permanently deleted "${res.name}" and all its database records (${res.deletedOrphanUsers} unlinked user account${res.deletedOrphanUsers === 1 ? "" : "s"} removed).`
+      );
+    },
+    onError: (err) => {
+      setDeleteError(
+        err instanceof ApiError || err instanceof Error
+          ? err.message
+          : "Unable to delete gym."
+      );
+    },
+  });
+
+  function openDeleteModal(gym: AdminGymRow) {
+    setDeletingGym(gym);
+    setDeleteConfirmName("");
+    setDeleteError(null);
+  }
 
   function openEditModal(gym: AdminGymRow) {
     setEditingGym(gym);
@@ -254,6 +296,15 @@ export default function SuperAdminGymsPage() {
             onClick={() => openEditModal(row)}
           >
             Manage
+          </Button>
+          <Button
+            type="button"
+            variant="danger"
+            size="sm"
+            disabled={deleteGymMutation.isPending}
+            onClick={() => openDeleteModal(row)}
+          >
+            Delete
           </Button>
         </div>
       ),
@@ -431,6 +482,15 @@ export default function SuperAdminGymsPage() {
                 >
                   Manage
                 </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  disabled={deleteGymMutation.isPending}
+                  onClick={() => openDeleteModal(row)}
+                >
+                  Delete
+                </Button>
               </div>
             </div>
           )}
@@ -508,20 +568,113 @@ export default function SuperAdminGymsPage() {
             </div>
           </label>
 
+          <div className="flex items-center justify-between gap-2 border-t border-outline-variant pt-3">
+            <Button
+              type="button"
+              variant="danger"
+              onClick={() => {
+                if (!editingGym) return;
+                const target = editingGym;
+                setEditingGym(null);
+                openDeleteModal(target);
+              }}
+            >
+              Remove Permanently
+            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setEditingGym(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                loading={patchGymMutation.isPending}
+              >
+                Save Changes
+              </Button>
+            </div>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(deletingGym)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeletingGym(null);
+            setDeleteConfirmName("");
+            setDeleteError(null);
+          }
+        }}
+        title={deletingGym ? `Permanently Remove ${deletingGym.name}` : "Remove Gym"}
+        description="This action cannot be undone. All branches, members, subscriptions, employees, attendance logs, expenses, and transactions for this gym will be deleted from the database."
+        maxWidth="sm"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!deletingGym) return;
+            if (deleteConfirmName.trim() !== deletingGym.name.trim()) {
+              setDeleteError(`Type "${deletingGym.name}" exactly to confirm.`);
+              return;
+            }
+            setDeleteError(null);
+            deleteGymMutation.mutate(deletingGym.id);
+          }}
+          noValidate
+          className="space-y-4"
+        >
+          <FormErrorBanner message={deleteError ?? undefined} />
+
+          {deletingGym ? (
+            <div className="rounded-md border border-error/30 bg-error-container px-3 py-2.5 text-[12px] text-on-error-container tabular-nums">
+              Removing <strong>{deletingGym.name}</strong> will wipe{" "}
+              {deletingGym.counts.branches} branch(es), {deletingGym.counts.members}{" "}
+              member(s), and {deletingGym.counts.transactions} transaction(s).
+            </div>
+          ) : null}
+
+          <FormField
+            label={
+              deletingGym
+                ? `Type "${deletingGym.name}" to confirm permanent deletion`
+                : "Confirm Gym Name"
+            }
+            htmlFor="admin-delete-gym-confirm"
+          >
+            <Input
+              id="admin-delete-gym-confirm"
+              value={deleteConfirmName}
+              onChange={(e) => {
+                setDeleteConfirmName(e.target.value);
+                if (deleteError) setDeleteError(null);
+              }}
+              placeholder={deletingGym?.name ?? "Gym name"}
+            />
+          </FormField>
+
           <div className="flex items-center justify-end gap-2 border-t border-outline-variant pt-3">
             <Button
               type="button"
               variant="secondary"
-              onClick={() => setEditingGym(null)}
+              onClick={() => setDeletingGym(null)}
             >
               Cancel
             </Button>
             <Button
               type="submit"
-              variant="primary"
-              loading={patchGymMutation.isPending}
+              variant="danger"
+              loading={deleteGymMutation.isPending}
+              disabled={
+                !deletingGym ||
+                deleteConfirmName.trim() !== deletingGym.name.trim()
+              }
             >
-              Save Changes
+              Delete Gym Permanently
             </Button>
           </div>
         </form>

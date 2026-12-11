@@ -26,6 +26,7 @@ import {
   MessageSquare,
   Moon,
   MoreHorizontal,
+  Pencil,
   Phone,
   Plus,
   Printer,
@@ -80,7 +81,8 @@ export type IconName =
   | "shield"
   | "filter"
   | "calendar"
-  | "phone";
+  | "phone"
+  | "edit";
 
 interface IconProps {
   name: IconName;
@@ -178,5 +180,7 @@ export function Icon({
       return <Calendar {...props} />;
     case "phone":
       return <Phone {...props} />;
+    case "edit":
+      return <Pencil {...props} />;
   }
 }

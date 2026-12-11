@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { UserRole } from "@/app/generated/prisma/client";
+import { EmployeeType, UserRole } from "@/app/generated/prisma/client";
 import {
   generateTemporaryPassword,
   hashPassword,
@@ -9,7 +9,7 @@ import {
   ROLE_DEFAULT_PERMISSIONS,
 } from "@/lib/auth";
 import { handleApiError, parseJsonBody } from "@/lib/api-utils";
-import { sendWelcomeEmail } from "@/lib/email";
+import { sendWelcomeEmail, sendWorkspaceLinkedEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 
 const permissionsSchema = z.object(
@@ -30,7 +30,7 @@ const createStaffSchema = z.object({
 });
 
 const updateStaffSchema = z.object({
-  id: z.string().min(1, "Staff user id is required."),
+  id: z.string().min(1, "Staff membership id is required."),
   branchId: z.string().min(1).optional(),
   name: z.string().trim().min(2).max(120).optional(),
   phone: z.string().trim().max(30).optional().nullable(),
@@ -40,6 +40,42 @@ const updateStaffSchema = z.object({
   isActive: z.boolean().optional(),
   resetPassword: z.boolean().optional(),
 });
+
+function formatStaffRow(m: {
+  id: string;
+  userId: string;
+  tenantId: string;
+  branchId: string | null;
+  role: UserRole;
+  shiftAccess: string | null;
+  permissions: unknown;
+  isActive: boolean;
+  createdAt: Date;
+  user: {
+    name: string;
+    email: string;
+    phone: string | null;
+    mustChangePassword: boolean;
+    lastLoginAt: Date | null;
+  };
+}) {
+  return {
+    id: m.id,
+    userId: m.userId,
+    tenantId: m.tenantId,
+    branchId: m.branchId,
+    name: m.user.name,
+    email: m.user.email,
+    phone: m.user.phone,
+    role: m.role,
+    shiftAccess: m.shiftAccess,
+    permissions: m.permissions,
+    mustChangePassword: m.user.mustChangePassword,
+    isActive: m.isActive,
+    lastLoginAt: m.user.lastLoginAt,
+    createdAt: m.createdAt,
+  };
+}
 
 export async function GET(request: Request) {
   try {
@@ -51,31 +87,27 @@ export async function GET(request: Request) {
 
     const { tenantId, branchId } = auth.ctx;
 
-    const staff = await prisma.user.findMany({
+    const memberships = await prisma.tenantMembership.findMany({
       where: {
         tenantId,
         role: { not: UserRole.MEMBER },
         OR: [{ branchId }, { role: UserRole.OWNER, branchId: null }],
       },
       orderBy: [{ createdAt: "asc" }],
-      select: {
-        id: true,
-        tenantId: true,
-        branchId: true,
-        name: true,
-        email: true,
-        phone: true,
-        role: true,
-        shiftAccess: true,
-        permissions: true,
-        mustChangePassword: true,
-        isActive: true,
-        lastLoginAt: true,
-        createdAt: true,
+      include: {
+        user: {
+          select: {
+            name: true,
+            email: true,
+            phone: true,
+            mustChangePassword: true,
+            lastLoginAt: true,
+          },
+        },
       },
     });
 
-    return NextResponse.json({ staff });
+    return NextResponse.json({ staff: memberships.map(formatStaffRow) });
   } catch (error) {
     return handleApiError(error);
   }
@@ -104,11 +136,17 @@ export async function POST(request: Request) {
     const email = data.email.toLowerCase();
     const existing = await prisma.user.findUnique({
       where: { email },
-      select: { id: true },
+      include: {
+        memberships: {
+          where: { tenantId, role: { not: UserRole.MEMBER } },
+          select: { id: true },
+        },
+      },
     });
-    if (existing) {
+
+    if (existing && existing.memberships.length > 0) {
       return NextResponse.json(
-        { error: "A user with this login email already exists." },
+        { error: "A user with this login email already exists in this gym." },
         { status: 409 }
       );
     }
@@ -121,52 +159,90 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Branch not found." }, { status: 404 });
     }
 
-    const tempPassword = data.temporaryPassword ?? generateTemporaryPassword(12);
+    const tempPassword = existing
+      ? null
+      : (data.temporaryPassword ?? generateTemporaryPassword(12));
     const mergedPermissions = {
       ...ROLE_DEFAULT_PERMISSIONS[data.role as UserRole],
       ...(data.permissions ?? {}),
     };
 
-    const created = await prisma.user.create({
-      data: {
-        tenantId,
-        branchId,
-        name: data.name,
-        email,
-        phone: data.phone?.trim() || null,
-        passwordHash: hashPassword(tempPassword),
-        role: data.role as UserRole,
-        shiftAccess: data.shiftAccess?.trim() || null,
-        permissions: mergedPermissions,
-        mustChangePassword: true,
-      },
-      select: {
-        id: true,
-        tenantId: true,
-        branchId: true,
-        name: true,
-        email: true,
-        phone: true,
-        role: true,
-        shiftAccess: true,
-        permissions: true,
-        mustChangePassword: true,
-        isActive: true,
-        createdAt: true,
-      },
+    const created = await prisma.$transaction(async (tx) => {
+      let employeeId: string | null = null;
+      if (data.role !== "OWNER") {
+        const emp = await tx.employee.create({
+          data: {
+            tenantId,
+            branchId,
+            name: data.name,
+            phone: data.phone?.trim() || null,
+            email,
+            employeeType: data.role as EmployeeType,
+            shiftAccess: data.shiftAccess?.trim() || null,
+            isActive: true,
+          },
+        });
+        employeeId = emp.id;
+      }
+
+      const userRecord = existing
+        ? existing
+        : await tx.user.create({
+            data: {
+              name: data.name,
+              email,
+              phone: data.phone?.trim() || null,
+              passwordHash: hashPassword(tempPassword!),
+              mustChangePassword: true,
+              emailVerified: true,
+              isActive: true,
+            },
+          });
+
+      return tx.tenantMembership.create({
+        data: {
+          userId: userRecord.id,
+          tenantId,
+          branchId,
+          role: data.role as UserRole,
+          shiftAccess: data.shiftAccess?.trim() || null,
+          permissions: mergedPermissions,
+          isActive: true,
+          employeeId,
+        },
+        include: {
+          user: {
+            select: {
+              name: true,
+              email: true,
+              phone: true,
+              mustChangePassword: true,
+              lastLoginAt: true,
+            },
+          },
+        },
+      });
     });
 
-    const emailDelivery = await sendWelcomeEmail({
-      to: created.email,
-      recipientName: created.name,
-      gymName: branch.tenant.name,
-      branchName: branch.name,
-      temporaryPassword: tempPassword,
-      roleLabel: "Staff Account",
-    });
+    const emailDelivery = existing
+      ? await sendWorkspaceLinkedEmail({
+          to: created.user.email,
+          recipientName: created.user.name,
+          gymName: branch.tenant.name,
+          branchName: branch.name,
+          roleLabel: "Employee Account",
+        })
+      : await sendWelcomeEmail({
+          to: created.user.email,
+          recipientName: created.user.name,
+          gymName: branch.tenant.name,
+          branchName: branch.name,
+          temporaryPassword: tempPassword!,
+          roleLabel: "Staff Account",
+        });
 
     return NextResponse.json(
-      { staff: created, emailDelivery },
+      { staff: formatStaffRow(created), emailDelivery },
       { status: 201 }
     );
   } catch (error) {
@@ -187,16 +263,17 @@ export async function PATCH(request: Request) {
 
     const { user: actor, tenantId, branchId } = auth.ctx;
 
-    const target = await prisma.user.findFirst({
+    const target = await prisma.tenantMembership.findFirst({
       where: {
-        id: data.id,
+        OR: [{ id: data.id }, { userId: data.id }],
         tenantId,
         role: { not: UserRole.MEMBER },
-        OR: [{ branchId }, { role: UserRole.OWNER, branchId: null }],
+        AND: [{ OR: [{ branchId }, { role: UserRole.OWNER, branchId: null }] }],
       },
       include: {
         tenant: { select: { name: true } },
         branch: { select: { name: true } },
+        user: { select: { id: true, name: true, email: true, phone: true } },
       },
     });
 
@@ -214,7 +291,7 @@ export async function PATCH(request: Request) {
       );
     }
 
-    if (target.id === actor.id && data.isActive === false) {
+    if (target.userId === actor.id && data.isActive === false) {
       return NextResponse.json(
         { error: "You cannot deactivate your own account." },
         { status: 400 }
@@ -236,49 +313,75 @@ export async function PATCH(request: Request) {
       tempPassword = generateTemporaryPassword(12);
     }
 
-    const updated = await prisma.user.update({
-      where: { id: target.id },
-      data: {
-        ...(data.name !== undefined ? { name: data.name } : {}),
-        ...(data.phone !== undefined
-          ? { phone: data.phone?.trim() || null }
-          : {}),
-        ...(data.role !== undefined ? { role: nextRole } : {}),
-        ...(data.shiftAccess !== undefined
-          ? { shiftAccess: data.shiftAccess?.trim() || null }
-          : {}),
-        ...(nextPermissions !== undefined
-          ? { permissions: nextPermissions }
-          : {}),
-        ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
-        ...(tempPassword
-          ? {
-              passwordHash: hashPassword(tempPassword),
+    const updated = await prisma.$transaction(async (tx) => {
+      if (data.name !== undefined || data.phone !== undefined || tempPassword) {
+        await tx.user.update({
+          where: { id: target.userId },
+          data: {
+            ...(data.name !== undefined ? { name: data.name } : {}),
+            ...(data.phone !== undefined
+              ? { phone: data.phone?.trim() || null }
+              : {}),
+            ...(tempPassword
+              ? {
+                  passwordHash: hashPassword(tempPassword),
+                  mustChangePassword: true,
+                }
+              : {}),
+          },
+        });
+      }
+
+      if (target.employeeId) {
+        await tx.employee.update({
+          where: { id: target.employeeId },
+          data: {
+            ...(data.name !== undefined ? { name: data.name } : {}),
+            ...(data.phone !== undefined
+              ? { phone: data.phone?.trim() || null }
+              : {}),
+            ...(data.role !== undefined && data.role !== "OWNER"
+              ? { employeeType: data.role as EmployeeType }
+              : {}),
+            ...(data.shiftAccess !== undefined
+              ? { shiftAccess: data.shiftAccess?.trim() || null }
+              : {}),
+            ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+          },
+        });
+      }
+
+      return tx.tenantMembership.update({
+        where: { id: target.id },
+        data: {
+          ...(data.role !== undefined ? { role: nextRole } : {}),
+          ...(data.shiftAccess !== undefined
+            ? { shiftAccess: data.shiftAccess?.trim() || null }
+            : {}),
+          ...(nextPermissions !== undefined
+            ? { permissions: nextPermissions }
+            : {}),
+          ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+        },
+        include: {
+          user: {
+            select: {
+              name: true,
+              email: true,
+              phone: true,
               mustChangePassword: true,
-            }
-          : {}),
-      },
-      select: {
-        id: true,
-        tenantId: true,
-        branchId: true,
-        name: true,
-        email: true,
-        phone: true,
-        role: true,
-        shiftAccess: true,
-        permissions: true,
-        mustChangePassword: true,
-        isActive: true,
-        updatedAt: true,
-      },
+              lastLoginAt: true,
+            },
+          },
+        },
+      });
     });
 
     let emailDelivery = null;
     if (tempPassword) {
       emailDelivery = await sendWelcomeEmail({
-        to: updated.email,
-        recipientName: updated.name,
+        to: updated.user.email,
+        recipientName: updated.user.name,
         gymName: target.tenant.name,
         branchName: target.branch?.name ?? "All Branches",
         temporaryPassword: tempPassword,
@@ -286,7 +389,10 @@ export async function PATCH(request: Request) {
       });
     }
 
-    return NextResponse.json({ staff: updated, emailDelivery });
+    return NextResponse.json({
+      staff: formatStaffRow(updated),
+      emailDelivery,
+    });
   } catch (error) {
     return handleApiError(error);
   }

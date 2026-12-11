@@ -15,6 +15,14 @@ enum UserRole {
   MEMBER
 }
 
+enum EmployeeType {
+  MANAGER
+  RECEPTIONIST
+  TRAINER
+  MAINTENANCE
+  OTHER
+}
+
 enum Gender {
   MALE
   FEMALE
@@ -107,7 +115,9 @@ model Tenant {
   updatedAt           DateTime @updatedAt
 
   branches      Branch[]
-  users         User[]
+  memberships   TenantMembership[]
+  employees     Employee[]
+  salaries      EmployeeSalary[]
   members       Member[]
   subscriptions Subscription[]
   walkIns       WalkInEntry[]
@@ -133,8 +143,10 @@ model Branch {
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
-  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  users         User[]
+  tenant        Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  memberships   TenantMembership[]
+  employees     Employee[]
+  salaries      EmployeeSalary[]
   members       Member[]
   subscriptions Subscription[]
   walkIns       WalkInEntry[]
@@ -149,31 +161,100 @@ model Branch {
 
 model User {
   id                 String    @id @default(cuid())
-  tenantId           String
-  branchId           String?
   name               String
   email              String    @unique
   phone              String?
   passwordHash       String
-  role               UserRole
-  shiftAccess        String?
-  permissions        Json
   mustChangePassword Boolean   @default(false)
   emailVerified      Boolean   @default(true)
   isActive           Boolean   @default(true)
-  memberId           String?   @unique
   lastLoginAt        DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  branch        Branch?        @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  member        Member?        @relation(fields: [memberId], references: [id], onDelete: SetNull)
-  expenses      Expense[]      @relation("ExpenseLoggedBy")
-  transactions  Transaction[]  @relation("TransactionCreatedBy")
-  walkInsLogged WalkInEntry[]  @relation("WalkInLoggedBy")
-  announcements Announcement[] @relation("AnnouncementCreatedBy")
+  memberships   TenantMembership[]
+  expenses      Expense[]          @relation("ExpenseLoggedBy")
+  transactions  Transaction[]      @relation("TransactionCreatedBy")
+  walkInsLogged WalkInEntry[]      @relation("WalkInLoggedBy")
+  announcements Announcement[]     @relation("AnnouncementCreatedBy")
+  salariesPaid  EmployeeSalary[]   @relation("SalaryPaidBy")
+}
 
+model Employee {
+  id           String       @id @default(cuid())
+  tenantId     String
+  branchId     String
+  name         String
+  phone        String?
+  email        String?
+  employeeType EmployeeType @default(TRAINER)
+  shiftAccess  String?
+  salaryPkr    Int          @default(0)
+  joiningDate  DateTime     @default(now())
+  notes        String?
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  tenant     Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch     Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  membership TenantMembership?
+  salaries   EmployeeSalary[]
+
+  @@index([tenantId, branchId])
+  @@index([tenantId, branchId, employeeType])
+}
+
+model EmployeeSalary {
+  id            String          @id @default(cuid())
+  tenantId      String
+  branchId      String
+  employeeId    String
+  salaryMonth   String
+  baseSalary    Int             @default(0)
+  bonus         Int             @default(0)
+  deduction     Int             @default(0)
+  paidAmount    Int
+  paymentMethod PaymentMethod   @default(CASH)
+  paidFrom      PaidFromAccount @default(CASH_DRAWER)
+  note          String?
+  expenseId     String?         @unique
+  transactionId String?         @unique
+  txnCode       String?
+  paidById      String
+  paidAt        DateTime        @default(now())
+  createdAt     DateTime        @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch   Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  paidBy   User     @relation("SalaryPaidBy", fields: [paidById], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, branchId, salaryMonth])
+  @@index([employeeId, salaryMonth])
+}
+
+model TenantMembership {
+  id          String   @id @default(cuid())
+  userId      String
+  tenantId    String
+  branchId    String?
+  role        UserRole
+  shiftAccess String?
+  permissions Json
+  isActive    Boolean  @default(true)
+  memberId    String?  @unique
+  employeeId  String?  @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch   Branch?   @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  member   Member?   @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  employee Employee? @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+
+  @@index([userId, tenantId])
   @@index([tenantId, branchId])
   @@index([tenantId, role])
 }
@@ -211,9 +292,9 @@ model Member {
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
-  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  branch        Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
-  userAccount   User?
+  tenant        Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch        Branch            @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  membership    TenantMembership?
   subscriptions Subscription[]
   attendances   Attendance[]
 

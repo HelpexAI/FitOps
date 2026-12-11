@@ -2,15 +2,18 @@
 
 import React, { Suspense, use, useEffect, useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { CollectFeeModal } from "@/components/CollectFeeModal";
+import { EditMemberModal } from "@/components/EditMemberModal";
 import { Button, buttonVariants } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
 import { Icon } from "@/components/ui/Icon";
+import { FormField, Input } from "@/components/ui/Input";
 import { CardListSkeleton, SkeletonBlock } from "@/components/ui/Skeleton";
 import { StatusPill, Tag } from "@/components/ui/StatusPill";
 import {
+  ApiError,
   apiFetch,
   buildWhatsAppUrl,
   formatDateTime,
@@ -20,7 +23,7 @@ import {
   formatShortDate,
   getInitials,
 } from "@/lib/client-api";
-import { queryKeys } from "@/lib/queries";
+import { queryKeys, useInvalidateFitOpsCache } from "@/lib/queries";
 import { useAuthSession } from "@/lib/useAuthSession";
 
 interface MemberDetailResponse {
@@ -30,12 +33,14 @@ interface MemberDetailResponse {
     name: string;
     phone: string;
     email: string | null;
+    emergencyPhone: string | null;
     gender: "MALE" | "FEMALE";
     joiningDate: string;
     assignedTrainer: string | null;
     regFeePaid: boolean;
     regFeeAmount: number;
     status: string;
+    notes: string | null;
     subscriptions: Array<{
       id: string;
       packageName: string;
@@ -82,10 +87,14 @@ function MemberDetailInner({
 }) {
   const { id } = use(params);
   const { data: session } = useAuthSession({ requireStaff: true });
+  const cache = useInvalidateFitOpsCache();
 
   const [nowMs, setNowMs] = useState(0);
   const [activeTab, setActiveTab] = useState<"ledger" | "attendance">("ledger");
   const [modalOpen, setModalOpen] = useState(false);
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [portalEmailInput, setPortalEmailInput] = useState("");
+  const [accountNotice, setAccountNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setNowMs(Date.now()), 0);
@@ -96,6 +105,30 @@ function MemberDetailInner({
     queryKey: queryKeys.memberDetail(id),
     queryFn: () => apiFetch<MemberDetailResponse>(`/api/members/${id}`),
     enabled: Boolean(session),
+  });
+
+  const createPortalAccountMutation = useMutation({
+    mutationFn: (emailOverride?: string) =>
+      apiFetch<{
+        userAccount: { email: string };
+        linkedExistingUser?: boolean;
+        emailDelivery?: { sent: boolean } | null;
+      }>(`/api/members/${id}/account`, {
+        method: "POST",
+        body: JSON.stringify(
+          emailOverride ? { email: emailOverride } : {}
+        ),
+      }),
+    onSuccess: (res) => {
+      cache.invalidateMembers(id);
+      setAccountNotice(
+        res.linkedExistingUser
+          ? `Linked ${res.userAccount.email} to their existing FitOps account.`
+          : res.emailDelivery?.sent
+            ? `Portal account created and credentials emailed to ${res.userAccount.email}.`
+            : `Portal account created for ${res.userAccount.email} (email delivery skipped/not configured).`
+      );
+    },
   });
 
   const detail = detailQuery.data;
@@ -218,6 +251,15 @@ function MemberDetailInner({
                 {member.name}
               </h2>
               <Tag>#{formatMemberDigits(member.memberCode)}</Tag>
+              <button
+                type="button"
+                onClick={() => setEditModalOpen(true)}
+                title="Edit member details"
+                aria-label="Edit member details"
+                className="h-7 w-7 rounded-md border border-outline-variant bg-surface-subtle text-on-surface-variant hover:text-primary hover:border-primary/40 inline-flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <Icon name="edit" className="h-3.5 w-3.5" />
+              </button>
             </div>
             <p className="text-[13px] text-on-surface-variant tabular-nums">
               {member.phone}
@@ -248,6 +290,14 @@ function MemberDetailInner({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto">
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() => setEditModalOpen(true)}
+          >
+            <Icon name="edit" className="h-3.5 w-3.5" />
+            <span>Edit</span>
+          </Button>
           <Button
             variant="primary"
             size="md"
@@ -315,10 +365,26 @@ function MemberDetailInner({
                   {formatShortDate(member.joiningDate)}
                 </span>
               </div>
+              {member.emergencyPhone && (
+                <div className="flex items-center justify-between">
+                  <span className="text-on-surface-variant">Emergency Phone</span>
+                  <span className="font-semibold text-on-surface tabular-nums">
+                    {member.emergencyPhone}
+                  </span>
+                </div>
+              )}
+              {member.notes && (
+                <div className="pt-1 border-t border-outline-variant/60">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-on-surface-variant block">
+                    Notes
+                  </span>
+                  <p className="text-[12px] text-on-surface mt-0.5">{member.notes}</p>
+                </div>
+              )}
             </div>
           </Card>
 
-          <Card padding="md" className="flex flex-col gap-2">
+          <Card padding="md" className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-[14px] font-semibold text-on-surface">
                 Member Portal Login
@@ -327,7 +393,19 @@ function MemberDetailInner({
                 {member.userAccount ? "Account Active" : "Not Enabled"}
               </StatusPill>
             </div>
-            {member.userAccount && (
+            {accountNotice && (
+              <p className="rounded-md border border-success/40 bg-success-container px-2.5 py-2 text-[12px] text-on-success-container">
+                {accountNotice}
+              </p>
+            )}
+            {createPortalAccountMutation.error && (
+              <p className="rounded-md border border-error/40 bg-error-container px-2.5 py-2 text-[12px] text-on-error-container">
+                {createPortalAccountMutation.error instanceof ApiError
+                  ? createPortalAccountMutation.error.message
+                  : "Failed to create portal account."}
+              </p>
+            )}
+            {member.userAccount ? (
               <>
                 <p className="text-[13px] text-on-surface-variant">
                   {member.userAccount.email}
@@ -339,6 +417,39 @@ function MemberDetailInner({
                     : "Pending first login"}
                 </p>
               </>
+            ) : (
+              <div className="flex flex-col gap-2.5 pt-1">
+                <p className="text-[12px] text-on-surface-variant">
+                  {member.email
+                    ? `Create portal access for ${member.email} in one click.`
+                    : "Enter an email address to create portal login access."}
+                </p>
+                {!member.email && (
+                  <FormField label="Member Email *" htmlFor="portal-email-input">
+                    <Input
+                      id="portal-email-input"
+                      type="email"
+                      value={portalEmailInput}
+                      onChange={(e) => setPortalEmailInput(e.target.value)}
+                      placeholder="member@email.com"
+                    />
+                  </FormField>
+                )}
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  loading={createPortalAccountMutation.isPending}
+                  onClick={() =>
+                    createPortalAccountMutation.mutate(
+                      member.email ? undefined : portalEmailInput.trim()
+                    )
+                  }
+                >
+                  <Icon name="lock" className="h-3.5 w-3.5" />
+                  <span>1-Click Create Portal Account</span>
+                </Button>
+              </div>
             )}
           </Card>
         </div>
@@ -462,6 +573,24 @@ function MemberDetailInner({
                 endDate: latestSub.endDate,
               }
             : null,
+        }}
+      />
+
+      <EditMemberModal
+        open={editModalOpen}
+        onOpenChange={setEditModalOpen}
+        member={{
+          id: member.id,
+          memberCode: member.memberCode,
+          name: member.name,
+          phone: member.phone,
+          email: member.email,
+          emergencyPhone: member.emergencyPhone,
+          gender: member.gender,
+          assignedTrainer: member.assignedTrainer,
+          status: member.status,
+          notes: member.notes,
+          hasPortalAccount: Boolean(member.userAccount),
         }}
       />
     </>

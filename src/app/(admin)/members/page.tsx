@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CollectFeeModal, type CollectFeeMemberTarget } from "@/components/CollectFeeModal";
+import { EditMemberModal, type EditableMemberData } from "@/components/EditMemberModal";
 import { Button, buttonVariants } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { DataTable, type DataTableColumn } from "@/components/ui/DataTable";
@@ -39,6 +40,7 @@ export default function MembersPage() {
   const [collectTarget, setCollectTarget] = useState<CollectFeeMemberTarget | null>(
     null
   );
+  const [editTarget, setEditTarget] = useState<EditableMemberData | null>(null);
 
   const queryParams: Record<string, string> = { limit: "100" };
   if (search.trim()) queryParams.search = search.trim();
@@ -206,6 +208,29 @@ export default function MembersPage() {
             >
               Collect Fee
             </Button>
+            <button
+              type="button"
+              onClick={() =>
+                setEditTarget({
+                  id: m.id,
+                  memberCode: m.memberCode,
+                  name: m.name,
+                  phone: m.phone,
+                  email: m.email,
+                  emergencyPhone: m.emergencyPhone,
+                  gender: m.gender,
+                  assignedTrainer: m.assignedTrainer,
+                  status: m.status,
+                  notes: m.notes,
+                  hasPortalAccount: Boolean(m.userAccount),
+                })
+              }
+              title={`Edit ${m.name}`}
+              aria-label={`Edit ${m.name}`}
+              className="h-8 w-8 rounded-md border border-outline-variant bg-surface text-on-surface-variant hover:text-primary hover:border-primary/40 inline-flex items-center justify-center transition-colors duration-150 shrink-0 cursor-pointer"
+            >
+              <Icon name="edit" className="h-3.5 w-3.5" />
+            </button>
             <a
               href={buildWhatsAppUrl(m.phone, waMsg)}
               target="_blank"
@@ -398,6 +423,29 @@ export default function MembersPage() {
                 >
                   Collect Fee
                 </Button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditTarget({
+                      id: m.id,
+                      memberCode: m.memberCode,
+                      name: m.name,
+                      phone: m.phone,
+                      email: m.email,
+                      emergencyPhone: m.emergencyPhone,
+                      gender: m.gender,
+                      assignedTrainer: m.assignedTrainer,
+                      status: m.status,
+                      notes: m.notes,
+                      hasPortalAccount: Boolean(m.userAccount),
+                    })
+                  }
+                  title={`Edit ${m.name}`}
+                  aria-label={`Edit ${m.name}`}
+                  className="h-8 w-8 rounded-md border border-outline-variant bg-surface text-on-surface-variant hover:text-primary hover:border-primary/40 inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                >
+                  <Icon name="edit" className="h-3.5 w-3.5" />
+                </button>
                 <a
                   href={buildWhatsAppUrl(m.phone, waMsg)}
                   target="_blank"
@@ -421,6 +469,14 @@ export default function MembersPage() {
           if (!nextOpen) setCollectTarget(null);
         }}
         member={collectTarget}
+      />
+
+      <EditMemberModal
+        open={Boolean(editTarget)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setEditTarget(null);
+        }}
+        member={editTarget}
       />
     </>
   );
